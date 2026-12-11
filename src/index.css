@@ -30,3 +30,13 @@
 }
 
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+@media print {
+  html, body, #root, main {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+  main { padding: 0 !important; }
+  .print-sheet { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+}

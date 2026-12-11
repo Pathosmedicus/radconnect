@@ -145,7 +145,6 @@ export function ProjectForm({ initial, onClose }: { initial?: Project; onClose: 
   const { db, save, notify } = useApp();
   const { actor, viewRole } = useView();
   const arzte = db.profiles.filter((p) => p.role === 'arzt');
-  const shks = db.profiles.filter((p) => p.role === 'shk');
   const [milestoneEnabled, setMilestoneEnabled] = useState<boolean>(
     initial ? initial.milestone_target > 0 : false,
   );
@@ -163,10 +162,9 @@ export function ProjectForm({ initial, onClose }: { initial?: Project; onClose: 
     milestone_unit: initial?.milestone_unit ?? 'Datensätze',
     sop_ids: initial?.sop_ids ?? ([] as string[]),
     owner_id: initial?.owner_id ?? (viewRole === 'arzt' ? actor.id : arzte[0]?.id ?? actor.id),
-    shk: '',
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
-  const warning = useMemo(() => deadlineWarning(db, f.deadline, f.shk || undefined), [db, f.deadline, f.shk]);
+  const warning = useMemo(() => deadlineWarning(db, f.deadline), [db, f.deadline]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -278,24 +276,16 @@ export function ProjectForm({ initial, onClose }: { initial?: Project; onClose: 
             <label className="label" htmlFor="pf-dl">Deadline</label>
             <input id="pf-dl" type="date" required min={initial ? undefined : todayIso()} className="input" value={f.deadline} onChange={(e) => set('deadline', e.target.value)} />
           </div>
-          {viewRole === 'admin' ? (
+          {viewRole === 'admin' && (
             <div>
               <label className="label" htmlFor="pf-owner">Projektleiter (Arzt)</label>
               <select id="pf-owner" className="input" value={f.owner_id} onChange={(e) => set('owner_id', e.target.value)}>
                 {arzte.map((a) => <option key={a.id} value={a.id}>{nameOf(a)}</option>)}
               </select>
             </div>
-          ) : !initial ? (
-            <div>
-              <label className="label" htmlFor="pf-shk">Angefragte SHK (optional)</label>
-              <select id="pf-shk" className="input" value={f.shk} onChange={(e) => set('shk', e.target.value)}>
-                <option value="">– keine Präferenz –</option>
-                {shks.map((a) => <option key={a.id} value={a.id}>{nameOf(a)}</option>)}
-              </select>
-            </div>
-          ) : null}
+          )}
         </div>
-        <WarningBanner w={warning} />
+        {viewRole === 'admin' && <WarningBanner w={warning} />}
         <div>
           <span className="label">Benötigte Skills</span>
           <TagInput value={f.skills} onChange={(v) => set('skills', v)} suggestions={SKILLS} />
@@ -650,7 +640,7 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => {
-                  exportProjectCsv(db, project);
+                  exportProjectCsv(db, project, viewRole === 'admin');
                   notify('Projektbericht (CSV) heruntergeladen.');
                 }}
               >
@@ -660,7 +650,7 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => {
-                  if (!printProjectReport(db, project)) notify('Bitte Pop-ups zulassen, um die Druckansicht zu öffnen.', 'err');
+                  if (!printProjectReport(db, project, viewRole === 'admin')) notify('Bitte Pop-ups zulassen, um die Druckansicht zu öffnen.', 'err');
                 }}
               >
                 <Printer size={13} /> Drucken / PDF
@@ -727,15 +717,19 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
                 <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
                   <Clock size={14} /> Stunden-Tracking (Projektgesamt)
                 </span>
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {activeAssigns.length} aktive SHK{activeAssigns.length === 1 ? '' : 's'}
-                </span>
+                {viewRole !== 'arzt' && (
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {activeAssigns.length} aktive SHK{activeAssigns.length === 1 ? '' : 's'}
+                  </span>
+                )}
               </div>
-              <div className="mb-3 grid grid-cols-3 gap-3 text-center">
-                <div className="rounded-xl bg-white/90 p-2.5 shadow-sm dark:bg-slate-800/80">
-                  <div className="text-[11px] font-semibold uppercase text-slate-400">Kontingent Std./Monat</div>
-                  <div className="mt-0.5 text-lg font-extrabold text-brand-700 dark:text-brand-300">{totalContingent} Std.</div>
-                </div>
+              <div className={`mb-3 grid gap-3 text-center ${viewRole === 'arzt' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                {viewRole !== 'arzt' && (
+                  <div className="rounded-xl bg-white/90 p-2.5 shadow-sm dark:bg-slate-800/80">
+                    <div className="text-[11px] font-semibold uppercase text-slate-400">Kontingent Std./Monat</div>
+                    <div className="mt-0.5 text-lg font-extrabold text-brand-700 dark:text-brand-300">{totalContingent} Std.</div>
+                  </div>
+                )}
                 <div className="rounded-xl bg-white/90 p-2.5 shadow-sm dark:bg-slate-800/80">
                   <div className="text-[11px] font-semibold uppercase text-slate-400">Geleistet Gesamt</div>
                   <div className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-slate-100">{totalLogged} Std.</div>
@@ -750,7 +744,7 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
 
             <div className="flex flex-wrap gap-1.5">{project.skills.map((s) => <SkillTag key={s}>{s}</SkillTag>)}</div>
 
-            {(viewRole === 'admin' || viewRole === 'arzt') && project.status === 'beantragt' && (
+            {viewRole === 'admin' && project.status === 'beantragt' && (
               <WarningBanner w={deadlineWarning(db, project.deadline)} />
             )}
 
@@ -792,7 +786,7 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
               </div>
             )}
 
-            {(viewRole === 'admin' || isOwner) && assigns.length > 0 && (
+            {viewRole === 'admin' && assigns.length > 0 && (
               <div>
                 <span className="label">Team & Einzelstunden</span>
                 <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
@@ -811,19 +805,43 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
                             </span>
                           )}
                         </div>
-                        {viewRole === 'admin' && a.status === 'beworben' && (
+                        {a.status === 'beworben' && (
                           <div className="flex gap-1.5">
                             <button className="btn btn-primary btn-sm" onClick={() => confirm(a)}><CheckCircle2 size={13} /> Bestätigen</button>
                             <button className="btn btn-danger btn-sm" onClick={() => save('assignments', { ...a, status: 'abgelehnt' })}><XCircle size={13} /> Ablehnen</button>
                           </div>
                         )}
-                        {viewRole === 'admin' && a.status === 'aktiv' && (
+                        {a.status === 'aktiv' && (
                           <button className="btn btn-danger btn-sm" onClick={() => remove('assignments', a.id)}>Entfernen</button>
                         )}
                       </div>
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {isOwner && activeAssigns.length > 0 && (
+              <div>
+                <span className="label">Zugewiesenes Team</span>
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+                  {activeAssigns.map((a) => {
+                    const s = db.profiles.find((p) => p.id === a.shk_id);
+                    return (
+                      <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                        <div className="flex items-center gap-2">
+                          <b>{nameOf(s)}</b>
+                          <span className="badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            Zugewiesen
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-xs text-slate-400">
+                  Einzelstunden, Kontingente und Abwesenheiten sind aus Datenschutzgründen nur für SHKs und Koordination einsehbar.
+                </p>
               </div>
             )}
 

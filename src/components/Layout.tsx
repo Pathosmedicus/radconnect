@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BookOpen, CalendarOff, ClipboardCheck, FolderKanban, LayoutDashboard, LogOut, Moon, Radio, Sun, UserCog, Users,
+  BookOpen, CalendarOff, ClipboardCheck, Clock, FolderKanban, LayoutDashboard, LogOut, Moon, Radio, Sun, UserCog, Users,
 } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
@@ -15,7 +15,7 @@ export function navFor(role: Role): NavItem[] {
   const dash = { to: '/', label: 'Übersicht', icon: i(<LayoutDashboard size={20} />) };
   const proj = { to: '/projekte', label: 'Projekte', icon: i(<FolderKanban size={20} />) };
   const wiki = { to: '/wiki', label: 'SOPs & Wiki', icon: i(<BookOpen size={20} />) };
-  if (role === 'shk') return [dash, proj, { to: '/abwesenheiten', label: 'Abwesenheit', icon: <CalendarOff size={20} /> }, wiki, { to: '/profil', label: 'Profil', icon: <UserCog size={20} /> }];
+  if (role === 'shk') return [dash, { to: '/zeiterfassung', label: 'Zeiterfassung', icon: <Clock size={20} /> }, proj, { to: '/abwesenheiten', label: 'Abwesenheit', icon: <CalendarOff size={20} /> }, wiki, { to: '/profil', label: 'Profil', icon: <UserCog size={20} /> }];
   if (role === 'arzt') return [dash, proj, wiki, { to: '/profil', label: 'Profil', icon: <UserCog size={20} /> }];
   return [dash, { to: '/freigaben', label: 'Freigaben', icon: <ClipboardCheck size={20} /> }, proj, { to: '/kapazitaet', label: 'SHK-Team', icon: <Users size={20} /> }, wiki];
 }
@@ -28,7 +28,7 @@ export function Layout() {
 
   return (
     <div className="flex h-full">
-      <aside className="hidden w-64 shrink-0 flex-col bg-slate-900 p-4 md:flex dark:border-r dark:border-slate-800">
+      <aside className="hidden w-64 shrink-0 flex-col bg-slate-900 p-4 md:flex dark:border-r dark:border-slate-800 print:hidden">
         <div className="px-2 py-3"><Logo dark /></div>
         <nav className="mt-6 flex flex-1 flex-col gap-1">
           {nav.map((n) => (
@@ -50,7 +50,7 @@ export function Layout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 md:px-8 dark:border-slate-800 dark:bg-slate-900">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 md:px-8 dark:border-slate-800 dark:bg-slate-900 print:hidden">
           <div className="md:hidden"><Logo /></div>
           <div className="hidden text-sm text-slate-500 md:block dark:text-slate-400">
             {ROLE_LABEL[viewRole]}-Ansicht · <b className="text-slate-800 dark:text-slate-100">{actor.full_name || actor.username}</b>
@@ -92,7 +92,7 @@ export function Layout() {
           <div className="mx-auto max-w-6xl"><Outlet /></div>
         </main>
 
-        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-900/95">
+        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-900/95 print:hidden">
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'}
               className={({ isActive }) => `flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${isActive ? 'text-brand-700 dark:text-brand-400' : 'text-slate-400 dark:text-slate-500'}`}>

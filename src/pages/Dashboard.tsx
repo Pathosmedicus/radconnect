@@ -22,7 +22,11 @@ function ShkDashboard() {
 
   return (
     <>
-      <PageHeader title={`Hallo ${actor.full_name?.split(' ')[0] ?? actor.username} 👋`} subtitle="Deine Kapazität und aktiven Projekte" />
+      <PageHeader
+        title={`Hallo ${actor.full_name?.split(' ')[0] ?? actor.username} 👋`}
+        subtitle="Deine Kapazität und aktiven Projekte"
+        actions={<Link to="/zeiterfassung" className="btn btn-primary"><Clock size={16} /> Zeiterfassung</Link>}
+      />
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <Stat label="Vertragsstunden" value={`${actor.contract_hours} Std.`} hint="pro Monat" icon={<Clock size={16} />} />
         <Stat label="Gebucht" value={`${booked} Std.`} hint={`in ${active.length} aktiven Projekten`} icon={<Hourglass size={16} />} />

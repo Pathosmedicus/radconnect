@@ -194,7 +194,7 @@ export function exportHoursCsv(db: DB) {
   downloadCsv(rows, `radconnect_stunden_${todayIso().slice(0, 7)}.csv`);
 }
 
-export function exportProjectCsv(db: DB, project: Project) {
+export function exportProjectCsv(db: DB, project: Project, includeShkDetails = true) {
   const owner = db.profiles.find((p) => p.id === project.owner_id);
   const assigns = db.assignments.filter((a) => a.project_id === project.id);
   const activeAssigns = assigns.filter((a) => a.status === 'aktiv');
@@ -218,22 +218,32 @@ export function exportProjectCsv(db: DB, project: Project) {
     ['Deadline', fmtDate(project.deadline)],
     ['Erstellt am', fmtDate(project.created_at.slice(0, 10))],
     ['Geschätztes Budget (Std.)', String(project.estimated_hours)],
-    ['Kontingent Std./Monat', String(totalContingent)],
+    ...(includeShkDetails ? [['Kontingent Std./Monat', String(totalContingent)]] : []),
     ['Geleistet gesamt (Std.)', String(totalLogged).replace('.', ',')],
     ['Meilenstein', msText],
     ['Zeitplan-Status', schedText],
     [],
-    ['SHK', 'Benutzername', 'Status', 'Kontingent Std./Monat', 'Geleistet gesamt (Std.)'],
-    ...assigns.map((a) => {
-      const s = db.profiles.find((p) => p.id === a.shk_id);
-      return [
-        nameOf(s),
-        s?.username ?? '',
-        assignStatusLabel(a.status),
-        String(a.hours_month),
-        String(a.hours_total).replace('.', ','),
-      ];
-    }),
+    ...(includeShkDetails
+      ? [
+          ['SHK', 'Benutzername', 'Status', 'Kontingent Std./Monat', 'Geleistet gesamt (Std.)'],
+          ...assigns.map((a) => {
+            const s = db.profiles.find((p) => p.id === a.shk_id);
+            return [
+              nameOf(s),
+              s?.username ?? '',
+              assignStatusLabel(a.status),
+              String(a.hours_month),
+              String(a.hours_total).replace('.', ','),
+            ];
+          }),
+        ]
+      : [
+          ['Zugewiesene SHK', 'Status'],
+          ...activeAssigns.map((a) => {
+            const s = db.profiles.find((p) => p.id === a.shk_id);
+            return [nameOf(s), 'Zugewiesen'];
+          }),
+        ]),
   ];
   const slug = project.title.toLowerCase().replace(/[^a-z0-9äöüß]+/gi, '_').replace(/^_|_$/g, '').slice(0, 40) || 'projekt';
   downloadCsv(rows, `radconnect_projekt_${slug}_${todayIso()}.csv`);
@@ -242,11 +252,10 @@ export function exportProjectCsv(db: DB, project: Project) {
 export function exportArztProjectsCsv(db: DB, ownerId: string) {
   const projects = db.projects.filter((p) => p.owner_id === ownerId);
   const rows: string[][] = [
-    ['Projekt', 'Status', 'Priorität', 'Deadline', 'Verbleibende Tage', 'Meilenstein', 'Zeitplan', 'Aktive SHKs', 'Kontingent Std./Monat', 'Geleistet gesamt (Std.)', 'Budget (Std.)'],
+    ['Projekt', 'Status', 'Priorität', 'Deadline', 'Verbleibende Tage', 'Meilenstein', 'Zeitplan', 'Geleistet gesamt (Std.)', 'Budget (Std.)'],
   ];
   projects.forEach((p) => {
     const activeAssigns = db.assignments.filter((a) => a.project_id === p.id && a.status === 'aktiv');
-    const contingent = activeAssigns.reduce((s, a) => s + a.hours_month, 0);
     const logged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
     const ds = projectDeadlineStatus(p);
     const msText = p.milestone_target > 0 ? `${p.milestone_current} / ${p.milestone_target} ${p.milestone_unit}` : '—';
@@ -259,8 +268,6 @@ export function exportArztProjectsCsv(db: DB, ownerId: string) {
       String(ds.daysLeft),
       msText,
       schedText,
-      String(activeAssigns.length),
-      String(contingent),
       String(logged).replace('.', ','),
       String(p.estimated_hours),
     ]);
@@ -271,7 +278,7 @@ export function exportArztProjectsCsv(db: DB, ownerId: string) {
 const escHtml = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-export function printProjectReport(db: DB, project: Project): boolean {
+export function printProjectReport(db: DB, project: Project, includeShkDetails = true): boolean {
   const win = window.open('', '_blank', 'width=900,height=720');
   if (!win) return false;
 
@@ -285,17 +292,24 @@ export function printProjectReport(db: DB, project: Project): boolean {
     s === 'aktiv' ? 'Zugewiesen' : s === 'beworben' ? 'Bewerbung' : 'Abgelehnt';
   const comments = (project.comments ?? []).slice(-10);
 
-  const assignRows = assigns.length
-    ? assigns.map((a) => {
-        const s = db.profiles.find((p) => p.id === a.shk_id);
-        return `<tr>
-          <td>${escHtml(nameOf(s))} <span class="muted">@${escHtml(s?.username ?? '')}</span></td>
-          <td>${escHtml(assignStatusLabel(a.status))}</td>
-          <td class="num">${a.hours_month} Std.</td>
-          <td class="num">${a.hours_total} Std.</td>
-        </tr>`;
-      }).join('')
-    : '<tr><td colspan="4" class="muted">Keine SHK-Zuweisungen vorhanden.</td></tr>';
+  const assignRows = includeShkDetails
+    ? assigns.length
+      ? assigns.map((a) => {
+          const s = db.profiles.find((p) => p.id === a.shk_id);
+          return `<tr>
+            <td>${escHtml(nameOf(s))} <span class="muted">@${escHtml(s?.username ?? '')}</span></td>
+            <td>${escHtml(assignStatusLabel(a.status))}</td>
+            <td class="num">${a.hours_month} Std.</td>
+            <td class="num">${a.hours_total} Std.</td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="4" class="muted">Keine SHK-Zuweisungen vorhanden.</td></tr>'
+    : activeAssigns.length
+      ? activeAssigns.map((a) => {
+          const s = db.profiles.find((p) => p.id === a.shk_id);
+          return `<tr><td>${escHtml(nameOf(s))}</td><td>Zugewiesen</td></tr>`;
+        }).join('')
+      : '<tr><td colspan="2" class="muted">Noch keine SHK zugewiesen.</td></tr>';
 
   const commentRows = comments.length
     ? comments.map((c) => `<li><b>${escHtml(c.author_name)}</b> <span class="muted">(${fmtDate(c.created_at.slice(0, 10))})</span>: ${escHtml(c.text)}</li>`).join('')
@@ -317,7 +331,7 @@ export function printProjectReport(db: DB, project: Project): boolean {
     h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: #475569; margin: 20px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
     .muted { color: #64748b; font-size: 12px; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; font-size: 13px; }
-    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+    .cards { display: grid; grid-template-columns: repeat(${includeShkDetails ? 3 : 2}, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
     .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; }
     .card .lbl { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; }
     .card .val { font-size: 18px; font-weight: 800; margin-top: 2px; }
@@ -357,15 +371,15 @@ export function printProjectReport(db: DB, project: Project): boolean {
 
   <h2>Stunden &amp; Meilensteine</h2>
   <div class="cards">
-    <div class="card"><div class="lbl">Kontingent / Monat</div><div class="val">${totalContingent} Std.</div></div>
+    ${includeShkDetails ? `<div class="card"><div class="lbl">Kontingent / Monat</div><div class="val">${totalContingent} Std.</div></div>` : ''}
     <div class="card"><div class="lbl">Geleistet Gesamt</div><div class="val">${totalLogged} Std.</div></div>
     <div class="card"><div class="lbl">Budget / Geschätzt</div><div class="val">${project.estimated_hours} Std.</div></div>
   </div>
   ${ms ? `<p style="font-size:13px;margin-top:10px"><b>Meilenstein:</b> ${project.milestone_current} / ${project.milestone_target} ${escHtml(project.milestone_unit)} (${Math.round(ms.ratio * 100)} %) · <b>Zeitplan:</b> ${escHtml(scheduleLabel[ms.state])}</p>` : ''}
 
-  <h2>Beteiligte SHKs &amp; Einzelstunden</h2>
+  <h2>${includeShkDetails ? 'Beteiligte SHKs &amp; Einzelstunden' : 'Zugewiesenes Team'}</h2>
   <table>
-    <thead><tr><th>SHK</th><th>Status</th><th class="num">Kontingent / Monat</th><th class="num">Geleistet Gesamt</th></tr></thead>
+    <thead>${includeShkDetails ? '<tr><th>SHK</th><th>Status</th><th class="num">Kontingent / Monat</th><th class="num">Geleistet Gesamt</th></tr>' : '<tr><th>SHK</th><th>Status</th></tr>'}</thead>
     <tbody>${assignRows}</tbody>
   </table>
 
