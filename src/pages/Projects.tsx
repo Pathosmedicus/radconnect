@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  BookOpen, Calendar, CheckCircle2, Clock, Download, ExternalLink, Flag, HelpCircle, MessageSquare, Minus, Pencil, Phone, Plus, Printer, RotateCcw, Send, Sparkles, Trash2, UserCheck, UserPlus, XCircle,
+  BookOpen, Calendar, CheckCircle2, Download, ExternalLink, Flag, HelpCircle, MessageSquare, Minus, Pencil, Phone, Plus, Printer, RotateCcw, Send, Sparkles, Trash2, UserCheck, UserPlus, XCircle,
 } from 'lucide-react';
 import { ShkPrivateNotes } from '../components/ShkPrivateNotes';
 import { useApp } from '../lib/app';
@@ -13,7 +13,7 @@ import {
   type Assignment, ENABLE_SOPS, type Project, type ProjectComment, type ProjectPriority, type ProjectStatus, ROLE_LABEL, SKILLS, STATUS_LABEL,
 } from '../types';
 import {
-  Empty, MilestoneBar, Modal, PageHeader, ProgressBar, SkillTag, TagInput, WarningBanner,
+  Empty, MilestoneBar, Modal, PageHeader, SkillTag, TagInput, WarningBanner,
 } from '../components/ui';
 
 const statusTone: Record<ProjectStatus, string> = {
@@ -374,29 +374,23 @@ function MilestoneQuickControls({ project }: { project: Project }) {
 }
 
 // ---------------------------------------------------------------------------
-// SHK: Eigene Stunden + Meilenstein aktualisieren
+// SHK: Eigenes Monatskontingent + Meilenstein aktualisieren
 // ---------------------------------------------------------------------------
 function AssignmentControls({ a, project }: { a: Assignment; project: Project }) {
   const { save, db } = useApp();
   const me = db.profiles.find((p) => p.id === a.shk_id)!;
-  const bumpHours = (d: number) => save('assignments', { ...a, hours_total: Math.max(0, a.hours_total + d) });
   return (
     <div className="space-y-4 rounded-2xl border border-brand-200/80 bg-brand-50/60 p-4 dark:border-brand-800/60 dark:bg-brand-950/30">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <span className="label">Mein Kontingent (Std./Monat)</span>
-          <input type="number" min={0} max={me.contract_hours} className="input" value={a.hours_month}
+      <div>
+        <span className="label">Mein geplantes Monatskontingent (Std./Monat)</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <input type="number" min={0} max={me.contract_hours} className="input !w-28" value={a.hours_month}
             onChange={(e) => save('assignments', { ...a, hours_month: Math.max(0, Number(e.target.value)) })} />
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Freie Restkapazität: {me.free_hours} Std.</p>
+          <span className="text-xs text-slate-500 dark:text-slate-400">Freie Restkapazität: {me.free_hours} Std.</span>
         </div>
-        <div>
-          <span className="label">Geleistet gesamt: {a.hours_total} Std. / {project.estimated_hours} Std.</span>
-          <ProgressBar ratio={Math.min(1, a.hours_total / Math.max(1, project.estimated_hours))} />
-          <div className="mt-2 flex gap-1.5">
-            <button className="btn btn-ghost btn-sm" onClick={() => bumpHours(-1)}><Minus size={12} /> 1</button>
-            {[1, 2, 4].map((n) => <button key={n} className="btn btn-primary btn-sm" onClick={() => bumpHours(n)}><Plus size={12} /> {n} Std.</button>)}
-          </div>
-        </div>
+        <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          Deine tatsächlichen Arbeitszeiten erfasst du privat im Bereich „Zeiterfassung“.
+        </p>
       </div>
       {project.milestone_target > 0 && <MilestoneQuickControls project={project} />}
     </div>
@@ -603,8 +597,6 @@ export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: s
   const owner = db.profiles.find((p) => p.id === project.owner_id);
   const assigns = db.assignments.filter((a) => a.project_id === project.id);
   const activeAssigns = assigns.filter((a) => a.status === 'aktiv');
-  const totalContingent = activeAssigns.reduce((s, a) => s + a.hours_month, 0);
-  const totalLogged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
   const mine = assigns.find((a) => a.shk_id === actor.id);
   const isOwner = viewRole === 'arzt' && project.owner_id === actor.id;
   const canEdit = viewRole === 'admin' || isOwner;
@@ -638,6 +630,7 @@ export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: s
             <StatusBadge s={project.status} />
             <span>Leitung: <b className="text-slate-700 dark:text-slate-200">{nameOf(owner)}</b></span>
             <span>· Deadline {fmtDate(project.deadline)}</span>
+            <span>· Aufwand ca. {project.estimated_hours} Std.</span>
           </div>
           {canEdit && (
             <div className="flex flex-wrap gap-1.5">
@@ -674,7 +667,7 @@ export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: s
             onClick={() => setDetailTab('overview')}
             className={`rounded-lg py-2 transition ${detailTab === 'overview' ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}
           >
-            📋 Übersicht & Stunden
+            📋 Übersicht &amp; Details
           </button>
           <button
             type="button"
@@ -715,37 +708,6 @@ export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: s
                 )}
               </div>
             )}
-
-            {/* Prominent hervorgehobenes Stunden-Tracking */}
-            <div className="rounded-2xl border border-brand-200/80 bg-gradient-to-br from-brand-50/80 to-white p-4 shadow-sm dark:border-brand-800/50 dark:from-brand-950/40 dark:to-slate-900">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
-                  <Clock size={14} /> Stunden-Tracking (Projektgesamt)
-                </span>
-                {viewRole !== 'arzt' && (
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {activeAssigns.length} aktive SHK{activeAssigns.length === 1 ? '' : 's'}
-                  </span>
-                )}
-              </div>
-              <div className={`mb-3 grid gap-3 text-center ${viewRole === 'arzt' ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                {viewRole !== 'arzt' && (
-                  <div className="rounded-xl bg-white/90 p-2.5 shadow-sm dark:bg-slate-800/80">
-                    <div className="text-[11px] font-semibold uppercase text-slate-400">Kontingent Std./Monat</div>
-                    <div className="mt-0.5 text-lg font-extrabold text-brand-700 dark:text-brand-300">{totalContingent} Std.</div>
-                  </div>
-                )}
-                <div className="rounded-xl bg-white/90 p-2.5 shadow-sm dark:bg-slate-800/80">
-                  <div className="text-[11px] font-semibold uppercase text-slate-400">Geleistet Gesamt</div>
-                  <div className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-slate-100">{totalLogged} Std.</div>
-                </div>
-                <div className="rounded-xl bg-white/90 p-2.5 shadow-sm dark:bg-slate-800/80">
-                  <div className="text-[11px] font-semibold uppercase text-slate-400">Budget / Geschätzt</div>
-                  <div className="mt-0.5 text-lg font-extrabold text-slate-600 dark:text-slate-300">{project.estimated_hours} Std.</div>
-                </div>
-              </div>
-              <ProgressBar ratio={Math.min(1, totalLogged / Math.max(1, project.estimated_hours))} />
-            </div>
 
             <div className="flex flex-wrap gap-1.5">{project.skills.map((s) => <SkillTag key={s}>{s}</SkillTag>)}</div>
 
@@ -794,7 +756,7 @@ export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: s
 
             {viewRole === 'admin' && assigns.length > 0 && (
               <div>
-                <span className="label">Team & Einzelstunden</span>
+                <span className="label">Zugewiesenes Team</span>
                 <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                   {assigns.map((a) => {
                     const s = db.profiles.find((p) => p.id === a.shk_id);
@@ -807,7 +769,7 @@ export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: s
                           </span>
                           {a.status === 'aktiv' && (
                             <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
-                              Kontingent: <b>{a.hours_month} Std./Monat</b> · Geleistet: <b>{a.hours_total} Std.</b>
+                              Kontingent: <b>{a.hours_month} Std./Monat</b>
                             </span>
                           )}
                         </div>
@@ -846,7 +808,7 @@ export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: s
                   })}
                 </div>
                 <p className="mt-1.5 text-xs text-slate-400">
-                  Einzelstunden, Kontingente und Abwesenheiten sind aus Datenschutzgründen nur für SHKs und Koordination einsehbar.
+                  Arbeitszeiten, Kontingente und Abwesenheiten bleiben aus Datenschutzgründen privat.
                 </p>
               </div>
             )}

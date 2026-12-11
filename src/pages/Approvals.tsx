@@ -17,7 +17,7 @@ export default function Approvals() {
   return (
     <>
       <PageHeader title="Freigaben & Matching" subtitle="Neue Projekte prüfen, Bewerbungen bestätigen oder SHKs direkt zuweisen"
-        actions={<button className="btn btn-ghost" onClick={() => exportHoursCsv(db)}><Download size={16} /> CSV Export</button>} />
+        actions={<button className="btn btn-ghost" onClick={() => exportHoursCsv(db)}><Download size={16} /> Projekte (CSV)</button>} />
       <h2 className="mb-3 font-bold">Zur Freigabe ({pending.length})</h2>
       {pending.length === 0 ? <Empty text="Keine Projekte warten auf Freigabe." /> : (
         <div className="mb-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">

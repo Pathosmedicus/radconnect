@@ -360,9 +360,7 @@ function AdminDashboard() {
   const applications = db.assignments.filter((a) => a.status === 'beworben');
   const active = db.projects.filter((p) => p.status === 'aktiv' || p.status === 'review');
   const shks = db.profiles.filter((p) => p.role === 'shk');
-  const contract = shks.reduce((s, p) => s + p.contract_hours, 0);
   const free = shks.reduce((s, p) => s + p.free_hours, 0);
-  const util = contract ? Math.round(((contract - free) / contract) * 100) : 0;
   const bottlenecks = db.projects.filter((p) => {
     if (p.status !== 'aktiv' && p.status !== 'offen') return false;
     const m = milestoneInfo(p);
@@ -395,7 +393,7 @@ function AdminDashboard() {
         subtitle={
           pilotMode
             ? 'Fokussierte Projekt- & Kanban-Übersicht (Pilot-Modus aktiv)'
-            : 'Gesamtübersicht über Projekte, Kanban-Board, Engpässe und Auslastung'
+            : 'Gesamtübersicht über Projekte, Kanban-Board und Engpässe'
         }
         actions={
           <>
@@ -407,13 +405,13 @@ function AdminDashboard() {
                   ? 'bg-brand-600 text-white shadow-sm hover:bg-brand-700'
                   : 'btn-ghost'
               }`}
-              title="Blende nicht-projektbezogene Kacheln (SHK-Auslastung, CSV-Export) für eine cleane Präsentation ein/aus"
+              title="Blende nicht-projektbezogene Kacheln für eine cleane Präsentation ein/aus"
             >
               <Target size={16} /> 🎯 Reduzierte Pilot-Ansicht {pilotMode ? '(Aktiv)' : ''}
             </button>
             {!pilotMode && (
               <button className="btn btn-ghost" onClick={() => exportHoursCsv(db)}>
-                <Download size={16} /> CSV Stundenabrechnung
+                <Download size={16} /> Projektübersicht (CSV)
               </button>
             )}
             <button className="btn btn-primary" onClick={() => setCreating(true)}>
@@ -428,7 +426,7 @@ function AdminDashboard() {
         <Stat label="Zur Freigabe" value={<Link to="/freigaben" className={pending.length ? 'text-amber-600 dark:text-amber-400' : ''}>{pending.length}</Link>} icon={<Inbox size={16} />} />
         <Stat label="Bewerbungen" value={applications.length} icon={<Users size={16} />} />
         {!pilotMode && (
-          <Stat label="Ø Auslastung" value={`${util} %`} hint={`${free} Std. frei`} icon={<Timer size={16} />} />
+          <Stat label="Freie Team-Kapazität" value={`${free} Std.`} hint="anonym aggregiert im Team" icon={<Timer size={16} />} />
         )}
       </div>
 
@@ -500,9 +498,6 @@ function AdminDashboard() {
                   ) : (
                     colProjects.map((p) => {
                       const owner = db.profiles.find((u) => u.id === p.owner_id);
-                      const projAssigns = db.assignments.filter((a) => a.project_id === p.id && a.status === 'aktiv');
-                      const loggedHours = projAssigns.reduce((s, a) => s + a.hours_total, 0);
-                      const monthlyHours = projAssigns.reduce((s, a) => s + a.hours_month, 0);
                       const commentCount = p.comments?.length ?? 0;
 
                       return (
@@ -524,14 +519,6 @@ function AdminDashboard() {
                                 · <Phone size={10} /> {p.technicalContactPhone}
                               </span>
                             )}
-                          </div>
-
-                          {/* Stunden-Tracking kompakt auf der Karte */}
-                          <div className="mb-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] dark:bg-slate-800/70">
-                            <div className="flex justify-between font-semibold text-slate-700 dark:text-slate-300">
-                              <span>Geleistet: {loggedHours} / {p.estimated_hours} Std.</span>
-                              <span className="text-brand-700 dark:text-brand-300">{monthlyHours} Std./Mon.</span>
-                            </div>
                           </div>
 
                           {p.milestone_target > 0 && p.status !== 'beantragt' && (
@@ -585,35 +572,18 @@ function AdminDashboard() {
 
       {/* Nicht-projektbezogene Kacheln: im Pilot-Modus ausgeblendet, jederzeit per Klick einblendbar */}
       {!pilotMode && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div>
-            <h2 className="mb-3 flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100"><AlertTriangle size={16} className="text-amber-500" /> Engpässe</h2>
-            {bottlenecks.length === 0 ? <Empty text="Keine Engpässe erkannt." /> : (
-              <div className="space-y-3">
-                {bottlenecks.map((p) => (
-                  <div key={p.id} className="card cursor-pointer p-4 hover:shadow-md" onClick={() => setOpen(p.id)}>
-                    <div className="mb-2 flex justify-between gap-2"><b>{p.title}</b><span className="text-xs text-slate-500 dark:text-slate-400">{fmtDate(p.deadline)}</span></div>
-                    {p.status === 'aktiv' ? <MilestoneBar project={p} /> : <span className="badge bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">Noch keine Zuweisung – Deadline in {daysBetween(todayIso(), p.deadline)} Tagen</span>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <div>
-            <h2 className="mb-3 font-bold text-slate-900 dark:text-slate-100">SHK-Auslastung</h2>
-            <div className="card divide-y divide-slate-100 dark:divide-slate-800">
-              {shks.map((s) => {
-                const used = s.contract_hours - s.free_hours;
-                const r = s.contract_hours ? used / s.contract_hours : 0;
-                return (
-                  <div key={s.id} className="p-3">
-                    <div className="mb-1.5 flex justify-between text-sm"><b>{nameOf(s)}</b><span className="text-slate-500 dark:text-slate-400">{used}/{s.contract_hours} Std.</span></div>
-                    <ProgressBar ratio={Math.min(1, r)} tone={r > 0.9 ? 'red' : r > 0.7 ? 'amber' : 'brand'} />
-                  </div>
-                );
-              })}
+        <div>
+          <h2 className="mb-3 flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100"><AlertTriangle size={16} className="text-amber-500" /> Engpässe</h2>
+          {bottlenecks.length === 0 ? <Empty text="Keine Engpässe erkannt." /> : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {bottlenecks.map((p) => (
+                <div key={p.id} className="card cursor-pointer p-4 hover:shadow-md" onClick={() => setOpen(p.id)}>
+                  <div className="mb-2 flex justify-between gap-2"><b>{p.title}</b><span className="text-xs text-slate-500 dark:text-slate-400">{fmtDate(p.deadline)}</span></div>
+                  {p.status === 'aktiv' ? <MilestoneBar project={p} /> : <span className="badge bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">Noch keine Zuweisung – Deadline in {daysBetween(todayIso(), p.deadline)} Tagen</span>}
+                </div>
+              ))}
             </div>
-          </div>
+          )}
         </div>
       )}
       {open && <ProjectDetail projectId={open} onClose={() => setOpen(null)} />}

@@ -142,9 +142,6 @@ export function WarningBanner({ w }: { w: Warning }) {
       {red ? <TriangleAlert className="mt-0.5 shrink-0" size={18} /> : <AlertTriangle className="mt-0.5 shrink-0" size={18} />}
       <div>
         <p className="font-semibold">{w.message}</p>
-        {w.blocked.length > 1 && (
-          <p className="mt-0.5 text-xs opacity-80">Betroffen: {w.blocked.map((b) => b.full_name || b.username).join(', ')}</p>
-        )}
       </div>
     </div>
   );

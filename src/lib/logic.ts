@@ -81,8 +81,8 @@ export function deadlineWarning(db: DB, deadline: string, shkId?: string): Warni
       return {
         level: 'red',
         share: 1,
-        blocked: [p],
-        message: `Achtung: ${nameOf(p)} ist im Zielzeitraum blockiert (Klausuren/Urlaub) – Kapazität eingeschränkt!`,
+        blocked: [],
+        message: 'Hinweis: Im Zielzeitraum ist die angefragte Kapazität voraussichtlich eingeschränkt.',
       };
     return none;
   }
@@ -91,13 +91,13 @@ export function deadlineWarning(db: DB, deadline: string, shkId?: string): Warni
   const pct = Math.round(share * 100);
   if (share > 0.4)
     return {
-      level: 'red', share, blocked,
-      message: `Achtung: Hohe Klausurendichte im Zielzeitraum – Kapazität eingeschränkt! ${pct} % der SHKs (${blocked.length} von ${shks.length}) sind blockiert.`,
+      level: 'red', share, blocked: [],
+      message: `Achtung: Hohe Klausurendichte im Zielzeitraum – ca. ${pct} % der Team-Kapazität eingeschränkt.`,
     };
   if (share >= 0.25)
     return {
-      level: 'yellow', share, blocked,
-      message: `Hinweis: Im Zielzeitraum sind ${pct} % der SHKs teilweise blockiert (Klausuren/Urlaub).`,
+      level: 'yellow', share, blocked: [],
+      message: `Hinweis: Im Zielzeitraum sind ca. ${pct} % der Team-Kapazität teilweise eingeschränkt.`,
     };
   return none;
 }
@@ -201,28 +201,30 @@ function downloadCsv(rows: string[][], filename: string) {
 
 export function exportHoursCsv(db: DB) {
   const rows: string[][] = [
-    ['SHK', 'Benutzername', 'Projekt', 'Arzt', 'Kontingent Std./Monat', 'Geleistet gesamt (Std.)', 'Vertragsstunden/Monat'],
+    ['Projekt', 'Status', 'Priorität', 'Arzt', 'Deadline', 'Geschätzter Aufwand (Std.)', 'Meilenstein'],
   ];
-  db.assignments
-    .filter((a) => a.status === 'aktiv')
-    .forEach((a) => {
-      const shk = db.profiles.find((p) => p.id === a.shk_id);
-      const pr = db.projects.find((p) => p.id === a.project_id);
-      const arzt = db.profiles.find((p) => p.id === pr?.owner_id);
+  db.projects
+    .filter((p) => p.status !== 'abgelehnt')
+    .forEach((p) => {
+      const arzt = db.profiles.find((u) => u.id === p.owner_id);
+      const ms = p.milestone_target > 0 ? `${p.milestone_current} / ${p.milestone_target} ${p.milestone_unit}` : '—';
       rows.push([
-        nameOf(shk), shk?.username ?? '', pr?.title ?? '', nameOf(arzt),
-        String(a.hours_month), String(a.hours_total).replace('.', ','), String(shk?.contract_hours ?? 0),
+        p.title,
+        STATUS_LABEL[p.status],
+        p.priority ?? 'Mittel',
+        nameOf(arzt),
+        fmtDate(p.deadline),
+        String(p.estimated_hours),
+        ms,
       ]);
     });
-  downloadCsv(rows, `radconnect_stunden_${todayIso().slice(0, 7)}.csv`);
+  downloadCsv(rows, `radconnect_projekte_${todayIso()}.csv`);
 }
 
 export function exportProjectCsv(db: DB, project: Project, includeShkDetails = true) {
   const owner = db.profiles.find((p) => p.id === project.owner_id);
   const assigns = db.assignments.filter((a) => a.project_id === project.id);
   const activeAssigns = assigns.filter((a) => a.status === 'aktiv');
-  const totalContingent = activeAssigns.reduce((s, a) => s + a.hours_month, 0);
-  const totalLogged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
   const msText = project.milestone_target > 0
     ? `${project.milestone_current} / ${project.milestone_target} ${project.milestone_unit}`
     : 'Keine Meilensteine';
@@ -240,33 +242,15 @@ export function exportProjectCsv(db: DB, project: Project, includeShkDetails = t
     ['DECT / Telefon', project.technicalContactPhone || owner?.phone || '—'],
     ['Deadline', fmtDate(project.deadline)],
     ['Erstellt am', fmtDate(project.created_at.slice(0, 10))],
-    ['Geschätztes Budget (Std.)', String(project.estimated_hours)],
-    ...(includeShkDetails ? [['Kontingent Std./Monat', String(totalContingent)]] : []),
-    ['Geleistet gesamt (Std.)', String(totalLogged).replace('.', ',')],
+    ['Geschätzter Aufwand (Std.)', String(project.estimated_hours)],
     ['Meilenstein', msText],
     ['Zeitplan-Status', schedText],
     [],
-    ...(includeShkDetails
-      ? [
-          ['SHK', 'Benutzername', 'Status', 'Kontingent Std./Monat', 'Geleistet gesamt (Std.)'],
-          ...assigns.map((a) => {
-            const s = db.profiles.find((p) => p.id === a.shk_id);
-            return [
-              nameOf(s),
-              s?.username ?? '',
-              assignStatusLabel(a.status),
-              String(a.hours_month),
-              String(a.hours_total).replace('.', ','),
-            ];
-          }),
-        ]
-      : [
-          ['Zugewiesene SHK', 'Status'],
-          ...activeAssigns.map((a) => {
-            const s = db.profiles.find((p) => p.id === a.shk_id);
-            return [nameOf(s), 'Zugewiesen'];
-          }),
-        ]),
+    ['Zugewiesene SHK', 'Status'],
+    ...(includeShkDetails ? assigns : activeAssigns).map((a) => {
+      const s = db.profiles.find((p) => p.id === a.shk_id);
+      return [nameOf(s), assignStatusLabel(a.status)];
+    }),
   ];
   const slug = project.title.toLowerCase().replace(/[^a-z0-9äöüß]+/gi, '_').replace(/^_|_$/g, '').slice(0, 40) || 'projekt';
   downloadCsv(rows, `radconnect_projekt_${slug}_${todayIso()}.csv`);
@@ -275,11 +259,9 @@ export function exportProjectCsv(db: DB, project: Project, includeShkDetails = t
 export function exportArztProjectsCsv(db: DB, ownerId: string) {
   const projects = db.projects.filter((p) => p.owner_id === ownerId);
   const rows: string[][] = [
-    ['Projekt', 'Status', 'Priorität', 'Deadline', 'Verbleibende Tage', 'Meilenstein', 'Zeitplan', 'Geleistet gesamt (Std.)', 'Budget (Std.)'],
+    ['Projekt', 'Status', 'Priorität', 'Deadline', 'Verbleibende Tage', 'Meilenstein', 'Zeitplan', 'Geschätzter Aufwand (Std.)'],
   ];
   projects.forEach((p) => {
-    const activeAssigns = db.assignments.filter((a) => a.project_id === p.id && a.status === 'aktiv');
-    const logged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
     const ds = projectDeadlineStatus(p);
     const msText = p.milestone_target > 0 ? `${p.milestone_current} / ${p.milestone_target} ${p.milestone_unit}` : '—';
     const schedText = ds.milestone ? scheduleLabel[ds.milestone.state] : '—';
@@ -291,7 +273,6 @@ export function exportArztProjectsCsv(db: DB, ownerId: string) {
       String(ds.daysLeft),
       msText,
       schedText,
-      String(logged).replace('.', ','),
       String(p.estimated_hours),
     ]);
   });
@@ -308,31 +289,18 @@ export function printProjectReport(db: DB, project: Project, includeShkDetails =
   const owner = db.profiles.find((p) => p.id === project.owner_id);
   const assigns = db.assignments.filter((a) => a.project_id === project.id);
   const activeAssigns = assigns.filter((a) => a.status === 'aktiv');
-  const totalContingent = activeAssigns.reduce((s, a) => s + a.hours_month, 0);
-  const totalLogged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
   const ms = project.milestone_target > 0 ? milestoneInfo(project) : null;
   const assignStatusLabel = (s: Assignment['status']) =>
     s === 'aktiv' ? 'Zugewiesen' : s === 'beworben' ? 'Bewerbung' : 'Abgelehnt';
   const comments = (project.comments ?? []).slice(-10);
 
-  const assignRows = includeShkDetails
-    ? assigns.length
-      ? assigns.map((a) => {
-          const s = db.profiles.find((p) => p.id === a.shk_id);
-          return `<tr>
-            <td>${escHtml(nameOf(s))} <span class="muted">@${escHtml(s?.username ?? '')}</span></td>
-            <td>${escHtml(assignStatusLabel(a.status))}</td>
-            <td class="num">${a.hours_month} Std.</td>
-            <td class="num">${a.hours_total} Std.</td>
-          </tr>`;
-        }).join('')
-      : '<tr><td colspan="4" class="muted">Keine SHK-Zuweisungen vorhanden.</td></tr>'
-    : activeAssigns.length
-      ? activeAssigns.map((a) => {
-          const s = db.profiles.find((p) => p.id === a.shk_id);
-          return `<tr><td>${escHtml(nameOf(s))}</td><td>Zugewiesen</td></tr>`;
-        }).join('')
-      : '<tr><td colspan="2" class="muted">Noch keine SHK zugewiesen.</td></tr>';
+  const teamList = includeShkDetails ? assigns : activeAssigns;
+  const assignRows = teamList.length
+    ? teamList.map((a) => {
+        const s = db.profiles.find((p) => p.id === a.shk_id);
+        return `<tr><td>${escHtml(nameOf(s))}</td><td>${escHtml(assignStatusLabel(a.status))}</td></tr>`;
+      }).join('')
+    : '<tr><td colspan="2" class="muted">Noch keine SHK zugewiesen.</td></tr>';
 
   const commentRows = comments.length
     ? comments.map((c) => `<li><b>${escHtml(c.author_name)}</b> <span class="muted">(${fmtDate(c.created_at.slice(0, 10))})</span>: ${escHtml(c.text)}</li>`).join('')
@@ -354,14 +322,13 @@ export function printProjectReport(db: DB, project: Project, includeShkDetails =
     h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: #475569; margin: 20px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
     .muted { color: #64748b; font-size: 12px; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; font-size: 13px; }
-    .cards { display: grid; grid-template-columns: repeat(${includeShkDetails ? 3 : 2}, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
     .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; }
     .card .lbl { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; }
     .card .val { font-size: 18px; font-weight: 800; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
     th, td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; text-align: left; }
     th { font-size: 11px; text-transform: uppercase; color: #64748b; background: #f8fafc; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
     .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .tag { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 999px; padding: 2px 9px; font-size: 12px; }
     ul { margin: 6px 0; padding-left: 18px; font-size: 13px; }
@@ -392,17 +359,16 @@ export function printProjectReport(db: DB, project: Project, includeShkDetails =
 
   ${project.description ? `<h2>Beschreibung</h2><p style="font-size:13px;white-space:pre-line">${escHtml(project.description)}</p>` : ''}
 
-  <h2>Stunden &amp; Meilensteine</h2>
+  <h2>Aufwand &amp; Meilensteine</h2>
   <div class="cards">
-    ${includeShkDetails ? `<div class="card"><div class="lbl">Kontingent / Monat</div><div class="val">${totalContingent} Std.</div></div>` : ''}
-    <div class="card"><div class="lbl">Geleistet Gesamt</div><div class="val">${totalLogged} Std.</div></div>
-    <div class="card"><div class="lbl">Budget / Geschätzt</div><div class="val">${project.estimated_hours} Std.</div></div>
+    <div class="card"><div class="lbl">Geschätzter Aufwand</div><div class="val">${project.estimated_hours} Std.</div></div>
+    <div class="card"><div class="lbl">Meilenstein-Fortschritt</div><div class="val">${ms ? `${Math.round(ms.ratio * 100)} %` : '—'}</div></div>
   </div>
-  ${ms ? `<p style="font-size:13px;margin-top:10px"><b>Meilenstein:</b> ${project.milestone_current} / ${project.milestone_target} ${escHtml(project.milestone_unit)} (${Math.round(ms.ratio * 100)} %) · <b>Zeitplan:</b> ${escHtml(scheduleLabel[ms.state])}</p>` : ''}
+  ${ms ? `<p style="font-size:13px;margin-top:10px"><b>Meilenstein:</b> ${project.milestone_current} / ${project.milestone_target} ${escHtml(project.milestone_unit)} · <b>Zeitplan:</b> ${escHtml(scheduleLabel[ms.state])}</p>` : ''}
 
-  <h2>${includeShkDetails ? 'Beteiligte SHKs &amp; Einzelstunden' : 'Zugewiesenes Team'}</h2>
+  <h2>Zugewiesenes Team</h2>
   <table>
-    <thead>${includeShkDetails ? '<tr><th>SHK</th><th>Status</th><th class="num">Kontingent / Monat</th><th class="num">Geleistet Gesamt</th></tr>' : '<tr><th>SHK</th><th>Status</th></tr>'}</thead>
+    <thead><tr><th>SHK</th><th>Status</th></tr></thead>
     <tbody>${assignRows}</tbody>
   </table>
 
