@@ -223,11 +223,11 @@ export const ExportTab: React.FC<ExportTabProps> = ({
             <table className="w-full border-collapse text-center text-[11px]">
               <thead>
                 <tr className="border-b border-black bg-slate-50 font-semibold">
-                  <th className="w-20 border-r border-black p-1">Datum</th>
+                  <th className="w-20 border-r border-black p-1" />
                   <th className="w-10 border-r border-black p-1" />
-                  <th className="w-16 border-r border-black p-1">Kommen</th>
+                  <th className="w-16 border-r border-black p-1" />
                   <th className="w-10 border-r border-black p-1" />
-                  <th className="w-16 border-r border-black p-1">Gehen</th>
+                  <th className="w-16 border-r border-black p-1" />
                   <th className="w-16 border-r border-black p-1">Pause</th>
                   <th className="w-24 border-r border-black p-1">Geleistete Stunden</th>
                   <th className="w-24 p-1">Stunden in Zahl</th>
@@ -260,18 +260,27 @@ export const ExportTab: React.FC<ExportTabProps> = ({
                     </td>
                   </tr>
                 ))}
-                <tr className="border-t-2 border-black bg-slate-100 font-bold">
-                  <td colSpan={6} className="border-r border-black p-1.5 text-right">Summe:</td>
-                  <td className="border-r border-black p-1.5">{Math.floor(sumMin / 60)}:{String(sumMin % 60).padStart(2, '0')}</td>
-                  <td className="p-1.5">{sumDec.toFixed(2).replace('.', ',')}</td>
+                <tr>
+                  <td colSpan={8} className="h-1.5 border-y border-black bg-black" />
+                </tr>
+                <tr className="border-b border-black bg-slate-50 font-bold">
+                  <td colSpan={6} className="border-r border-black p-1.5 text-center">Gesamt</td>
+                  <td className="border-r border-black bg-[#92D050] p-1.5">{Math.floor(sumMin / 60)}:{String(sumMin % 60).padStart(2, '0')}</td>
+                  <td className="bg-[#92D050] p-1.5">{sumDec.toFixed(2).replace('.', ',')}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <div className="mt-6 grid grid-cols-2 gap-12 pt-4 text-[11px]">
-            <div className="border-t border-black pt-1 text-center">Datum / Unterschrift Mitarbeiter/in</div>
-            <div className="border-t border-black pt-1 text-center">Datum / Unterschrift Vorgesetzte/r</div>
+          <div className="mt-8 flex justify-between pt-4">
+            <div className="w-5/12">
+              <div className="mb-1 h-6 border-b border-black" />
+              <span className="text-xs font-bold">Datum und Ort</span>
+            </div>
+            <div className="w-5/12">
+              <div className="mb-1 h-6 border-b border-black" />
+              <span className="text-xs font-bold">Unterschrift</span>
+            </div>
           </div>
         </div>
       </div>
