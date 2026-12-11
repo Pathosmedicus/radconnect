@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
@@ -75,12 +75,68 @@ export function Profile() {
   const { save, notify } = useApp();
   const { actor } = useView();
   const [name, setName] = useState(actor.full_name ?? '');
+  const [email, setEmail] = useState(actor.email ?? '');
   const [hours, setHours] = useState(actor.contract_hours);
+  const [phone, setPhone] = useState(actor.phone ?? '');
+  const [availabilityNote, setAvailabilityNote] = useState(actor.availability_note ?? '');
+  const [researchFocus, setResearchFocus] = useState(actor.research_focus ?? '');
+
+  useEffect(() => {
+    setName(actor.full_name ?? '');
+    setEmail(actor.email ?? '');
+    setHours(actor.contract_hours);
+    setPhone(actor.phone ?? '');
+    setAvailabilityNote(actor.availability_note ?? '');
+    setResearchFocus(actor.research_focus ?? '');
+  }, [actor]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await save('profiles', {
+      ...actor,
+      full_name: name.trim(),
+      email: email.trim() || null,
+      contract_hours: actor.role === 'shk' ? hours : actor.contract_hours,
+      phone: phone.trim(),
+      availability_note: availabilityNote.trim(),
+      research_focus: researchFocus.trim(),
+    });
+    notify('Profil gespeichert.');
+  };
+
   return (
     <>
       <PageHeader title="Mein Profil" subtitle={`@${actor.username}`} />
-      <div className="card max-w-xl space-y-4 p-5">
-        <div><label className="label" htmlFor="pr-n">Anzeigename</label><input id="pr-n" className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <form onSubmit={submit} className="card max-w-xl space-y-4 p-5">
+        <div>
+          <label className="label" htmlFor="pr-n">Anzeigename</label>
+          <input id="pr-n" className="input" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        {actor.role === 'arzt' && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="pr-e">E-Mail</label>
+                <input id="pr-e" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@klinik.de" />
+              </div>
+              <div>
+                <label className="label" htmlFor="pr-p">DECT / Telefon</label>
+                <input id="pr-p" className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="z. B. -4821 (DECT)" />
+              </div>
+            </div>
+            <div>
+              <label className="label" htmlFor="pr-a">Bevorzugte Rückmeldezeiten / Erreichbarkeit</label>
+              <input id="pr-a" className="input" value={availabilityNote} onChange={(e) => setAvailabilityNote(e.target.value)} placeholder="z. B. Nachmittags ab 15 Uhr, dringend per DECT" />
+            </div>
+            <div>
+              <label className="label" htmlFor="pr-r">Forschungsschwerpunkt</label>
+              <input id="pr-r" className="input" value={researchFocus} onChange={(e) => setResearchFocus(e.target.value)} placeholder="z. B. Thorax-CT, Radiomics" />
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Hinweis: Anzeigename und DECT / Telefon werden beim Anlegen neuer Projekte automatisch als Ansprechperson vorausgefüllt.
+            </p>
+          </>
+        )}
         {actor.role === 'shk' && (
           <>
             <div><label className="label" htmlFor="pr-h">Vertragsstunden / Monat</label><input id="pr-h" type="number" min={0} max={80} className="input" value={hours} onChange={(e) => setHours(Number(e.target.value))} /></div>
@@ -90,8 +146,8 @@ export function Profile() {
             </div>
           </>
         )}
-        <button className="btn btn-primary" onClick={async () => { await save('profiles', { ...actor, full_name: name, contract_hours: hours }); notify('Profil gespeichert.'); }}>Speichern</button>
-      </div>
+        <button className="btn btn-primary">Speichern</button>
+      </form>
     </>
   );
 }

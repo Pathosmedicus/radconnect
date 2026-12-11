@@ -11,17 +11,31 @@ export function seedDb(): { db: DB; passwords: Record<string, string> } {
 
   const mk = (
     id: string, username: string, full_name: string, role: Profile['role'],
-    contract_hours = 0, skills: string[] = [],
+    contract_hours = 0, skills: string[] = [], extra: Partial<Profile> = {},
   ): Profile => ({
     id, username, email: `${username}@demo.radconnect.local`, full_name, role,
-    contract_hours, free_hours: contract_hours, skills, onboarded: true, created_at: created(-90),
+    contract_hours, free_hours: contract_hours, skills,
+    phone: '', availability_note: '', research_focus: '',
+    onboarded: true, created_at: created(-90), ...extra,
   });
 
   const profiles: Profile[] = [
     mk('u-admin', 'koordinator', 'Mohammad (Koordination)', 'admin'),
-    mk('u-weber', 'dr.weber', 'Dr. Anna Weber', 'arzt'),
-    mk('u-schmidt', 'pd.schmidt', 'PD Dr. Jonas Schmidt', 'arzt'),
-    mk('u-okafor', 'dr.okafor', 'Dr. Chidi Okafor', 'arzt'),
+    mk('u-weber', 'dr.weber', 'Dr. Anna Weber', 'arzt', 0, [], {
+      phone: '-4821 (DECT)',
+      availability_note: 'Nachmittags ab 15 Uhr, dringend per DECT',
+      research_focus: 'Kardiale CT, Photon-Counting CT',
+    }),
+    mk('u-schmidt', 'pd.schmidt', 'PD Dr. Jonas Schmidt', 'arzt', 0, [], {
+      phone: '-4310 (DECT)',
+      availability_note: 'Mo/Mi/Fr 13–17 Uhr oder per E-Mail',
+      research_focus: 'Neuro-MRT, KI-Segmentierung',
+    }),
+    mk('u-okafor', 'dr.okafor', 'Dr. Chidi Okafor', 'arzt', 0, [], {
+      phone: '-4592 (DECT)',
+      availability_note: 'Bevorzugt per E-Mail, Rückruf meist am selben Tag',
+      research_focus: 'Onkologische Bildgebung, Radiomics',
+    }),
     mk('u-lena', 'lena.k', 'Lena Krüger', 'shk', 40, ['Segmentierung', 'DICOM-Export', '3D Slicer']),
     mk('u-tim', 'tim.m', 'Tim Maurer', 'shk', 40, ['SPSS', 'R', 'Datenbereinigung']),
     mk('u-sara', 'sara.y', 'Sara Yilmaz', 'shk', 30, ['Python', 'Segmentierung', 'Radiomics']),

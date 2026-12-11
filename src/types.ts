@@ -9,6 +9,9 @@ export interface Profile {
   contract_hours: number;
   free_hours: number;
   skills: string[];
+  phone?: string;
+  availability_note?: string;
+  research_focus?: string;
   onboarded: boolean;
   created_at: string;
 }

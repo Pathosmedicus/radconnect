@@ -18,6 +18,9 @@ create table if not exists public.profiles (
   contract_hours integer not null default 0 check (contract_hours between 0 and 80),
   free_hours     numeric not null default 0,         -- wird per Trigger gepflegt
   skills         text[] not null default '{}',
+  phone             text not null default '',
+  availability_note text not null default '',
+  research_focus    text not null default '',
   onboarded      boolean not null default false,
   created_at     timestamptz not null default now()
 );

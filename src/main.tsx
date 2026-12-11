@@ -24,7 +24,7 @@ function AuthedRoutes() {
         <Route path="kapazitaet" element={viewRole === 'admin' ? <Capacity /> : <Navigate to="/" />} />
         <Route path="freigaben" element={viewRole === 'admin' ? <Approvals /> : <Navigate to="/" />} />
         <Route path="abwesenheiten" element={viewRole === 'shk' ? <Absences /> : <Navigate to="/" />} />
-        <Route path="profil" element={viewRole === 'shk' ? <Profile /> : <Navigate to="/" />} />
+        <Route path="profil" element={viewRole === 'shk' || viewRole === 'arzt' ? <Profile /> : <Navigate to="/" />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Route>
     </Routes>

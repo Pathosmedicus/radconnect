@@ -39,6 +39,15 @@ function demoLoad(): DB {
     try {
       const parsed = JSON.parse(raw) as DB;
       const seed = seedDb();
+      parsed.profiles = parsed.profiles.map((p) => {
+        const sp = seed.db.profiles.find((x) => x.id === p.id);
+        return {
+          phone: sp?.phone ?? '',
+          availability_note: sp?.availability_note ?? '',
+          research_focus: sp?.research_focus ?? '',
+          ...p,
+        };
+      });
       // Non-destructive Backfill neuer Felder (Priorität, Fachkontakt, Kommentare) für bestehende Demo-Projekte
       parsed.projects = parsed.projects.map((p) => {
         const sp = seed.db.projects.find((x) => x.id === p.id);
@@ -216,7 +225,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (table === 'profiles') {
       const p = row as unknown as Profile;
       q = supabase!.from('profiles').update({
-        skills: p.skills, contract_hours: p.contract_hours, full_name: p.full_name, role: p.role, onboarded: p.onboarded,
+        email: p.email,
+        skills: p.skills,
+        contract_hours: p.contract_hours,
+        full_name: p.full_name,
+        role: p.role,
+        phone: p.phone ?? '',
+        availability_note: p.availability_note ?? '',
+        research_focus: p.research_focus ?? '',
+        onboarded: p.onboarded,
       }).eq('id', p.id);
     } else {
       q = supabase!.from(TABLE_NAME[table]).upsert(row);

@@ -16,7 +16,7 @@ export function navFor(role: Role): NavItem[] {
   const proj = { to: '/projekte', label: 'Projekte', icon: i(<FolderKanban size={20} />) };
   const wiki = { to: '/wiki', label: 'SOPs & Wiki', icon: i(<BookOpen size={20} />) };
   if (role === 'shk') return [dash, proj, { to: '/abwesenheiten', label: 'Abwesenheit', icon: <CalendarOff size={20} /> }, wiki, { to: '/profil', label: 'Profil', icon: <UserCog size={20} /> }];
-  if (role === 'arzt') return [dash, proj, wiki];
+  if (role === 'arzt') return [dash, proj, wiki, { to: '/profil', label: 'Profil', icon: <UserCog size={20} /> }];
   return [dash, { to: '/freigaben', label: 'Freigaben', icon: <ClipboardCheck size={20} /> }, proj, { to: '/kapazitaet', label: 'SHK-Team', icon: <Users size={20} /> }, wiki];
 }
 

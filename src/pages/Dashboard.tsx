@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
-import { daysBetween, exportHoursCsv, fmtDate, milestoneInfo, nameOf, todayIso } from '../lib/logic';
+import { daysBetween, exportArztProjectsCsv, exportHoursCsv, fmtDate, milestoneInfo, nameOf, projectDeadlineStatus, scheduleLabel, todayIso } from '../lib/logic';
 import { ABSENCE_LABEL, type Project, type ProjectStatus } from '../types';
 import { Empty, MilestoneBar, PageHeader, ProgressBar, SkillTag, Stat } from '../components/ui';
 import { PriorityBadge, ProjectCard, ProjectDetail, ProjectForm, StatusBadge } from './Projects';
@@ -63,23 +63,48 @@ function ShkDashboard() {
 }
 
 function ArztDashboard() {
-  const { db } = useApp();
+  const { db, notify } = useApp();
   const { actor } = useView();
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const mine = db.projects.filter((p) => p.owner_id === actor.id);
   const running = mine.filter((p) => p.status === 'aktiv' || p.status === 'review');
+  const upcoming = mine
+    .filter((p) => p.status !== 'abgeschlossen' && p.status !== 'abgelehnt')
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
+  const criticalCount = upcoming.filter((p) => projectDeadlineStatus(p).isCritical).length;
 
   return (
     <>
       <PageHeader
         title={`Willkommen, ${actor.full_name ?? actor.username}`}
         subtitle="Fortschritt deiner Projekte in Echtzeit · Klicke auf ein Projekt zum Öffnen & Bearbeiten"
-        actions={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Neues Projekt</button>}
+        actions={
+          <>
+            {mine.length > 0 && (
+              <button
+                className="btn btn-ghost"
+                onClick={() => {
+                  exportArztProjectsCsv(db, actor.id);
+                  notify('Projektübersicht (CSV) heruntergeladen.');
+                }}
+              >
+                <Download size={16} /> Export (CSV)
+              </button>
+            )}
+            <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Neues Projekt</button>
+          </>
+        }
       />
-      <div className="mb-5 grid gap-4 sm:grid-cols-2">
+      <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <Stat label="Laufende Projekte" value={running.length} icon={<FolderCheck size={16} />} />
         <Stat label="Zur Freigabe / offen" value={mine.filter((p) => p.status === 'beantragt' || p.status === 'offen').length} icon={<Inbox size={16} />} />
+        <Stat
+          label="Im Verzug / Kritisch"
+          value={<span className={criticalCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}>{criticalCount}</span>}
+          hint={criticalCount > 0 ? 'überfällig, ≤ 7 Tage oder Verzug' : 'alle Fristen im Plan'}
+          icon={<AlertTriangle size={16} />}
+        />
       </div>
       <h2 className="mb-3 font-bold text-slate-900 dark:text-slate-100">Meine Projekte & Fortschritt</h2>
       {mine.length === 0 ? <Empty text="Du hast noch keine Projekte angelegt." /> : (
@@ -109,6 +134,56 @@ function ArztDashboard() {
                 : <span className="text-sm text-slate-500 dark:text-slate-400">Status: {p.status === 'beantragt' ? 'wartet auf Freigabe' : p.status}</span>}
             </div>
           ))}
+        </div>
+      )}
+      <h2 className="mb-3 font-bold text-slate-900 dark:text-slate-100">Fristen- &amp; Verzugs-Übersicht</h2>
+      {upcoming.length === 0 ? <Empty text="Keine offenen Fristen." /> : (
+        <div className="space-y-2.5">
+          {upcoming.map((p) => {
+            const info = projectDeadlineStatus(p);
+            const dlTone = info.daysLeft <= 7
+              ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
+              : info.daysLeft <= 21
+                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+            const dlText = info.daysLeft < 0
+              ? `Überfällig (${Math.abs(info.daysLeft)} T.)`
+              : info.daysLeft === 0
+                ? 'Heute fällig'
+                : `Noch ${info.daysLeft} T.`;
+            const schedTone = info.milestone
+              ? {
+                  done: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+                  ok: 'bg-brand-100 text-brand-800 dark:bg-brand-950/60 dark:text-brand-200',
+                  late: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
+                  risk: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300',
+                }[info.milestone.state]
+              : '';
+            return (
+              <div
+                key={p.id}
+                onClick={() => setOpen(p.id)}
+                className="card flex cursor-pointer flex-wrap items-center justify-between gap-3 p-3.5 text-sm transition hover:shadow-md"
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                    <Calendar size={14} className="text-slate-400" /> {fmtDate(p.deadline)}
+                  </span>
+                  <span className={`badge ${dlTone}`}>{dlText}</span>
+                  <b className="truncate text-slate-900 dark:text-slate-100">{p.title}</b>
+                  <StatusBadge s={p.status} />
+                </div>
+                {(p.status === 'aktiv' || p.status === 'review') && info.milestone && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
+                      {p.milestone_current}/{p.milestone_target} {p.milestone_unit}
+                    </span>
+                    <span className={`badge ${schedTone}`}>{scheduleLabel[info.milestone.state]}</span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
       {open && <ProjectDetail projectId={open} onClose={() => setOpen(null)} />}

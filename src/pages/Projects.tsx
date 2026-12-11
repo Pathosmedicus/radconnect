@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BookOpen, Calendar, CheckCircle2, Clock, ExternalLink, Flag, HelpCircle, MessageSquare, Minus, Pencil, Phone, Plus, RotateCcw, Send, Sparkles, Trash2, UserCheck, UserPlus, XCircle,
+  BookOpen, Calendar, CheckCircle2, Clock, Download, ExternalLink, Flag, HelpCircle, MessageSquare, Minus, Pencil, Phone, Plus, Printer, RotateCcw, Send, Sparkles, Trash2, UserCheck, UserPlus, XCircle,
 } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
 import {
-  deadlineWarning, fmtDate, matchSuggestions, nameOf, todayIso, uid,
+  deadlineWarning, exportProjectCsv, fmtDate, matchSuggestions, nameOf, printProjectReport, todayIso, uid,
 } from '../lib/logic';
 import {
   type Assignment, ENABLE_SOPS, type Project, type ProjectComment, type ProjectPriority, type ProjectStatus, ROLE_LABEL, SKILLS, STATUS_LABEL,
@@ -157,7 +157,7 @@ export function ProjectForm({ initial, onClose }: { initial?: Project; onClose: 
     deadline: initial?.deadline ?? '',
     priority: (initial?.priority ?? 'Mittel') as ProjectPriority,
     technicalContactName: initial?.technicalContactName ?? (viewRole === 'arzt' ? (actor.full_name || actor.username) : ''),
-    technicalContactPhone: initial?.technicalContactPhone ?? '',
+    technicalContactPhone: initial?.technicalContactPhone ?? (viewRole === 'arzt' ? (actor.phone ?? '') : ''),
     skills: initial?.skills ?? ([] as string[]),
     milestone_target: initial && initial.milestone_target > 0 ? initial.milestone_target : 100,
     milestone_unit: initial?.milestone_unit ?? 'Datensätze',
@@ -645,9 +645,30 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
             <span>· Deadline {fmtDate(project.deadline)}</span>
           </div>
           {canEdit && (
-            <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
-              <Pencil size={13} /> Projekt bearbeiten
-            </button>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  exportProjectCsv(db, project);
+                  notify('Projektbericht (CSV) heruntergeladen.');
+                }}
+              >
+                <Download size={13} /> CSV-Bericht
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  if (!printProjectReport(db, project)) notify('Bitte Pop-ups zulassen, um die Druckansicht zu öffnen.', 'err');
+                }}
+              >
+                <Printer size={13} /> Drucken / PDF
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
+                <Pencil size={13} /> Projekt bearbeiten
+              </button>
+            </div>
           )}
         </div>
 
@@ -677,18 +698,24 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
             <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">{project.description || 'Keine Beschreibung.'}</p>
 
             {/* Fachliche / Methodische Ansprechperson */}
-            {(project.technicalContactName || project.technicalContactPhone) && (
+            {(project.technicalContactName || project.technicalContactPhone || owner?.availability_note || owner?.research_focus) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-800/50">
-                <div className="flex items-center gap-2">
-                  <UserCheck size={16} className="text-brand-600 dark:text-brand-400" />
+                <div className="flex items-start gap-2">
+                  <UserCheck size={16} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-400" />
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">Methodische / Fachliche Ansprechperson</div>
                     <div className="font-semibold text-slate-800 dark:text-slate-100">{project.technicalContactName || nameOf(owner)}</div>
+                    {owner?.availability_note && (
+                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Erreichbarkeit: {owner.availability_note}</div>
+                    )}
+                    {owner?.research_focus && (
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Schwerpunkt: {owner.research_focus}</div>
+                    )}
                   </div>
                 </div>
-                {project.technicalContactPhone && (
+                {(project.technicalContactPhone || owner?.phone) && (
                   <div className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300">
-                    <Phone size={13} /> {project.technicalContactPhone}
+                    <Phone size={13} /> {project.technicalContactPhone || owner?.phone}
                   </div>
                 )}
               </div>

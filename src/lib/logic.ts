@@ -1,4 +1,4 @@
-import type { Absence, Assignment, DB, Profile, Project } from '../types';
+import { STATUS_LABEL, type Absence, type Assignment, type DB, type Profile, type Project } from '../types';
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -149,7 +149,32 @@ export const scheduleLabel = {
   risk: 'Gefährdet',
 } as const;
 
-// ---- CSV ---------------------------------------------------------------------------
+export function projectDeadlineStatus(p: Project) {
+  const daysLeft = daysBetween(todayIso(), p.deadline);
+  const milestone = p.milestone_target > 0 ? milestoneInfo(p) : null;
+  const activeLike = p.status !== 'abgeschlossen' && p.status !== 'abgelehnt';
+  const overdue = activeLike && daysLeft < 0;
+  const dueSoon = activeLike && daysLeft >= 0 && daysLeft <= 7;
+  const behindSchedule =
+    (p.status === 'aktiv' || p.status === 'review') &&
+    milestone !== null &&
+    (milestone.state === 'risk' || milestone.state === 'late');
+  const isCritical = overdue || dueSoon || behindSchedule;
+  return { daysLeft, overdue, dueSoon, behindSchedule, isCritical, milestone };
+}
+
+// ---- CSV & Bericht-Export ----------------------------------------------------------
+
+function downloadCsv(rows: string[][], filename: string) {
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const csv = '\uFEFF' + rows.map((r) => r.map(esc).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export function exportHoursCsv(db: DB) {
   const rows: string[][] = [
@@ -166,12 +191,195 @@ export function exportHoursCsv(db: DB) {
         String(a.hours_month), String(a.hours_total).replace('.', ','), String(shk?.contract_hours ?? 0),
       ]);
     });
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const csv = '\uFEFF' + rows.map((r) => r.map(esc).join(';')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `radconnect_stunden_${todayIso().slice(0, 7)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCsv(rows, `radconnect_stunden_${todayIso().slice(0, 7)}.csv`);
+}
+
+export function exportProjectCsv(db: DB, project: Project) {
+  const owner = db.profiles.find((p) => p.id === project.owner_id);
+  const assigns = db.assignments.filter((a) => a.project_id === project.id);
+  const activeAssigns = assigns.filter((a) => a.status === 'aktiv');
+  const totalContingent = activeAssigns.reduce((s, a) => s + a.hours_month, 0);
+  const totalLogged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
+  const msText = project.milestone_target > 0
+    ? `${project.milestone_current} / ${project.milestone_target} ${project.milestone_unit}`
+    : 'Keine Meilensteine';
+  const schedText = project.milestone_target > 0 ? scheduleLabel[milestoneInfo(project).state] : '—';
+  const assignStatusLabel = (s: Assignment['status']) =>
+    s === 'aktiv' ? 'Zugewiesen' : s === 'beworben' ? 'Bewerbung' : 'Abgelehnt';
+
+  const rows: string[][] = [
+    ['Feld', 'Wert'],
+    ['Titel', project.title],
+    ['Status', STATUS_LABEL[project.status]],
+    ['Priorität', project.priority ?? 'Mittel'],
+    ['Projektleitung', nameOf(owner)],
+    ['Ansprechperson', project.technicalContactName || nameOf(owner)],
+    ['DECT / Telefon', project.technicalContactPhone || owner?.phone || '—'],
+    ['Deadline', fmtDate(project.deadline)],
+    ['Erstellt am', fmtDate(project.created_at.slice(0, 10))],
+    ['Geschätztes Budget (Std.)', String(project.estimated_hours)],
+    ['Kontingent Std./Monat', String(totalContingent)],
+    ['Geleistet gesamt (Std.)', String(totalLogged).replace('.', ',')],
+    ['Meilenstein', msText],
+    ['Zeitplan-Status', schedText],
+    [],
+    ['SHK', 'Benutzername', 'Status', 'Kontingent Std./Monat', 'Geleistet gesamt (Std.)'],
+    ...assigns.map((a) => {
+      const s = db.profiles.find((p) => p.id === a.shk_id);
+      return [
+        nameOf(s),
+        s?.username ?? '',
+        assignStatusLabel(a.status),
+        String(a.hours_month),
+        String(a.hours_total).replace('.', ','),
+      ];
+    }),
+  ];
+  const slug = project.title.toLowerCase().replace(/[^a-z0-9äöüß]+/gi, '_').replace(/^_|_$/g, '').slice(0, 40) || 'projekt';
+  downloadCsv(rows, `radconnect_projekt_${slug}_${todayIso()}.csv`);
+}
+
+export function exportArztProjectsCsv(db: DB, ownerId: string) {
+  const projects = db.projects.filter((p) => p.owner_id === ownerId);
+  const rows: string[][] = [
+    ['Projekt', 'Status', 'Priorität', 'Deadline', 'Verbleibende Tage', 'Meilenstein', 'Zeitplan', 'Aktive SHKs', 'Kontingent Std./Monat', 'Geleistet gesamt (Std.)', 'Budget (Std.)'],
+  ];
+  projects.forEach((p) => {
+    const activeAssigns = db.assignments.filter((a) => a.project_id === p.id && a.status === 'aktiv');
+    const contingent = activeAssigns.reduce((s, a) => s + a.hours_month, 0);
+    const logged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
+    const ds = projectDeadlineStatus(p);
+    const msText = p.milestone_target > 0 ? `${p.milestone_current} / ${p.milestone_target} ${p.milestone_unit}` : '—';
+    const schedText = ds.milestone ? scheduleLabel[ds.milestone.state] : '—';
+    rows.push([
+      p.title,
+      STATUS_LABEL[p.status],
+      p.priority ?? 'Mittel',
+      fmtDate(p.deadline),
+      String(ds.daysLeft),
+      msText,
+      schedText,
+      String(activeAssigns.length),
+      String(contingent),
+      String(logged).replace('.', ','),
+      String(p.estimated_hours),
+    ]);
+  });
+  downloadCsv(rows, `radconnect_meine_projekte_${todayIso()}.csv`);
+}
+
+const escHtml = (v: string) =>
+  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+export function printProjectReport(db: DB, project: Project): boolean {
+  const win = window.open('', '_blank', 'width=900,height=720');
+  if (!win) return false;
+
+  const owner = db.profiles.find((p) => p.id === project.owner_id);
+  const assigns = db.assignments.filter((a) => a.project_id === project.id);
+  const activeAssigns = assigns.filter((a) => a.status === 'aktiv');
+  const totalContingent = activeAssigns.reduce((s, a) => s + a.hours_month, 0);
+  const totalLogged = activeAssigns.reduce((s, a) => s + a.hours_total, 0);
+  const ms = project.milestone_target > 0 ? milestoneInfo(project) : null;
+  const assignStatusLabel = (s: Assignment['status']) =>
+    s === 'aktiv' ? 'Zugewiesen' : s === 'beworben' ? 'Bewerbung' : 'Abgelehnt';
+  const comments = (project.comments ?? []).slice(-10);
+
+  const assignRows = assigns.length
+    ? assigns.map((a) => {
+        const s = db.profiles.find((p) => p.id === a.shk_id);
+        return `<tr>
+          <td>${escHtml(nameOf(s))} <span class="muted">@${escHtml(s?.username ?? '')}</span></td>
+          <td>${escHtml(assignStatusLabel(a.status))}</td>
+          <td class="num">${a.hours_month} Std.</td>
+          <td class="num">${a.hours_total} Std.</td>
+        </tr>`;
+      }).join('')
+    : '<tr><td colspan="4" class="muted">Keine SHK-Zuweisungen vorhanden.</td></tr>';
+
+  const commentRows = comments.length
+    ? comments.map((c) => `<li><b>${escHtml(c.author_name)}</b> <span class="muted">(${fmtDate(c.created_at.slice(0, 10))})</span>: ${escHtml(c.text)}</li>`).join('')
+    : '<li class="muted">Keine Kommentare vorhanden.</li>';
+
+  const html = `<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Projektbericht – ${escHtml(project.title)}</title>
+  <style>
+    @page { size: A4; margin: 16mm; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #0f172a; margin: 0; padding: 24px; line-height: 1.45; }
+    .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
+    .btn { background: #0f766e; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+    .header { border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+    .brand { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #0f766e; }
+    h1 { margin: 4px 0 0; font-size: 22px; }
+    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: #475569; margin: 20px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+    .muted { color: #64748b; font-size: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; font-size: 13px; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+    .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; }
+    .card .lbl { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; }
+    .card .val { font-size: 18px; font-weight: 800; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; text-align: left; }
+    th { font-size: 11px; text-transform: uppercase; color: #64748b; background: #f8fafc; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .tag { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+    ul { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+    li { margin-bottom: 4px; }
+    @media print { .toolbar { display: none; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn" onclick="window.print()">Als PDF drucken / speichern</button>
+  </div>
+  <div class="header">
+    <div>
+      <div class="brand">RadConnect · Radiologie Forschungsbericht</div>
+      <h1>${escHtml(project.title)}</h1>
+    </div>
+    <div class="muted">Export: ${escHtml(fmtDate(todayIso()))}</div>
+  </div>
+
+  <div class="grid">
+    <div><b>Status:</b> ${escHtml(STATUS_LABEL[project.status])}</div>
+    <div><b>Priorität:</b> ${escHtml(project.priority ?? 'Mittel')}</div>
+    <div><b>Projektleitung:</b> ${escHtml(nameOf(owner))}</div>
+    <div><b>Deadline:</b> ${escHtml(fmtDate(project.deadline))}</div>
+    <div><b>Ansprechperson:</b> ${escHtml(project.technicalContactName || nameOf(owner))}</div>
+    <div><b>DECT / Telefon:</b> ${escHtml(project.technicalContactPhone || owner?.phone || '—')}</div>
+  </div>
+
+  ${project.description ? `<h2>Beschreibung</h2><p style="font-size:13px;white-space:pre-line">${escHtml(project.description)}</p>` : ''}
+
+  <h2>Stunden &amp; Meilensteine</h2>
+  <div class="cards">
+    <div class="card"><div class="lbl">Kontingent / Monat</div><div class="val">${totalContingent} Std.</div></div>
+    <div class="card"><div class="lbl">Geleistet Gesamt</div><div class="val">${totalLogged} Std.</div></div>
+    <div class="card"><div class="lbl">Budget / Geschätzt</div><div class="val">${project.estimated_hours} Std.</div></div>
+  </div>
+  ${ms ? `<p style="font-size:13px;margin-top:10px"><b>Meilenstein:</b> ${project.milestone_current} / ${project.milestone_target} ${escHtml(project.milestone_unit)} (${Math.round(ms.ratio * 100)} %) · <b>Zeitplan:</b> ${escHtml(scheduleLabel[ms.state])}</p>` : ''}
+
+  <h2>Beteiligte SHKs &amp; Einzelstunden</h2>
+  <table>
+    <thead><tr><th>SHK</th><th>Status</th><th class="num">Kontingent / Monat</th><th class="num">Geleistet Gesamt</th></tr></thead>
+    <tbody>${assignRows}</tbody>
+  </table>
+
+  ${project.skills.length ? `<h2>Benötigte Skills</h2><div class="tags">${project.skills.map((s) => `<span class="tag">${escHtml(s)}</span>`).join('')}</div>` : ''}
+
+  <h2>Letzte Updates &amp; Kommentare</h2>
+  <ul>${commentRows}</ul>
+</body>
+</html>`;
+
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  win.print();
+  return true;
 }
