@@ -7,6 +7,7 @@ import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
 import { ROLE_LABEL, type Role } from '../types';
 import { Logo } from './Auth';
+import { NotificationBell } from './NotificationBell';
 
 interface NavItem { to: string; label: string; icon: React.ReactNode }
 
@@ -74,6 +75,7 @@ export function Layout() {
                 )}
               </>
             )}
+            <NotificationBell />
             <button
               onClick={toggleDark}
               className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"

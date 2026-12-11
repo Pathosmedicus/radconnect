@@ -14,7 +14,7 @@ export function seedDb(): { db: DB; passwords: Record<string, string> } {
     contract_hours = 0, skills: string[] = [], extra: Partial<Profile> = {},
   ): Profile => ({
     id, username, email: `${username}@demo.radconnect.local`, full_name, role,
-    contract_hours, free_hours: contract_hours, skills,
+    contract_hours, free_hours: contract_hours, skills, learning_skills: [],
     phone: '', availability_note: '', research_focus: '',
     onboarded: true, created_at: created(-90), ...extra,
   });
@@ -36,12 +36,12 @@ export function seedDb(): { db: DB; passwords: Record<string, string> } {
       availability_note: 'Bevorzugt per E-Mail, Rückruf meist am selben Tag',
       research_focus: 'Onkologische Bildgebung, Radiomics',
     }),
-    mk('u-lena', 'lena.k', 'Lena Krüger', 'shk', 40, ['Segmentierung', 'DICOM-Export', '3D Slicer']),
-    mk('u-tim', 'tim.m', 'Tim Maurer', 'shk', 40, ['SPSS', 'R', 'Datenbereinigung']),
-    mk('u-sara', 'sara.y', 'Sara Yilmaz', 'shk', 30, ['Python', 'Segmentierung', 'Radiomics']),
-    mk('u-jonas', 'jonas.p', 'Jonas Peters', 'shk', 40, ['Literaturrecherche', 'SPSS', 'Excel']),
-    mk('u-mia', 'mia.h', 'Mia Hartmann', 'shk', 20, ['DICOM-Export', 'Python']),
-    mk('u-david', 'david.r', 'David Richter', 'shk', 40, ['Segmentierung', 'SPSS', 'Datenbereinigung']),
+    mk('u-lena', 'lena.k', 'Lena Krüger', 'shk', 40, ['Segmentierung', 'DICOM-Export', '3D Slicer'], { learning_skills: ['SPSS', 'Radiomics', 'Python'] }),
+    mk('u-tim', 'tim.m', 'Tim Maurer', 'shk', 40, ['SPSS', 'R', 'Datenbereinigung'], { learning_skills: ['Python', '3D Slicer'] }),
+    mk('u-sara', 'sara.y', 'Sara Yilmaz', 'shk', 30, ['Python', 'Segmentierung', 'Radiomics'], { learning_skills: ['SPSS', 'DICOM-Export'] }),
+    mk('u-jonas', 'jonas.p', 'Jonas Peters', 'shk', 40, ['Literaturrecherche', 'SPSS', 'Excel'], { learning_skills: ['R', 'Radiomics'] }),
+    mk('u-mia', 'mia.h', 'Mia Hartmann', 'shk', 20, ['DICOM-Export', 'Python'], { learning_skills: ['Segmentierung', '3D Slicer'] }),
+    mk('u-david', 'david.r', 'David Richter', 'shk', 40, ['Segmentierung', 'SPSS', 'Datenbereinigung'], { learning_skills: ['Radiomics', 'Python'] }),
   ];
 
   const wiki: WikiArticle[] = [
@@ -129,6 +129,11 @@ export function seedDb(): { db: DB; passwords: Record<string, string> } {
           id: 'c-2', author_id: 'u-lena', author_name: 'Lena Krüger', author_role: 'shk',
           kind: 'done', text: 'Erledigt: Pat. 0001–0120 im PACS anonymisiert exportiert und in 3D Slicer segmentiert.',
           created_at: created(-2),
+        },
+        {
+          id: 'c-2b', author_id: 'u-lena', author_name: 'Lena Krüger', author_role: 'shk',
+          kind: 'question', text: 'Rückfrage: Sollen bei Pat. 0121–0140 verkalkte Koronar-Stents ebenfalls segmentiert werden?',
+          created_at: created(-1),
         },
       ],
       created_at: created(-50),

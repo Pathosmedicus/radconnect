@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, Calendar, Clock, Download, FolderCheck, Hourglass, Inbox, Kanban, MessageSquare, Pencil, Phone, Plus, Target, Timer, UserCheck, Users,
+  AlertTriangle, ArrowLeft, ArrowRight, Calendar, CheckCircle2, Clock, Download, FolderCheck, HelpCircle, Hourglass, Inbox, Kanban, MessageSquare, Pencil, Phone, Plus, Send, Target, Timer, UserCheck, Users,
 } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
-import { daysBetween, exportArztProjectsCsv, exportHoursCsv, fmtDate, milestoneInfo, nameOf, projectDeadlineStatus, scheduleLabel, todayIso } from '../lib/logic';
-import { ABSENCE_LABEL, type Project, type ProjectStatus } from '../types';
+import { daysBetween, exportArztProjectsCsv, exportHoursCsv, fmtDate, getUnansweredQuestions, milestoneInfo, nameOf, projectDeadlineStatus, scheduleLabel, todayIso, uid } from '../lib/logic';
+import { ABSENCE_LABEL, type Project, type ProjectComment, type ProjectStatus } from '../types';
 import { Empty, MilestoneBar, PageHeader, ProgressBar, SkillTag, Stat } from '../components/ui';
 import { PriorityBadge, ProjectCard, ProjectDetail, ProjectForm, StatusBadge } from './Projects';
 
@@ -67,16 +67,42 @@ function ShkDashboard() {
 }
 
 function ArztDashboard() {
-  const { db, notify } = useApp();
+  const { db, save, notify } = useApp();
   const { actor } = useView();
-  const [open, setOpen] = useState<string | null>(null);
+  const [openModal, setOpenModal] = useState<{ id: string; tab?: 'overview' | 'comments' } | null>(null);
   const [creating, setCreating] = useState(false);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const mine = db.projects.filter((p) => p.owner_id === actor.id);
   const running = mine.filter((p) => p.status === 'aktiv' || p.status === 'review');
   const upcoming = mine
     .filter((p) => p.status !== 'abgeschlossen' && p.status !== 'abgelehnt')
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
   const criticalCount = upcoming.filter((p) => projectDeadlineStatus(p).isCritical).length;
+  const reviewProjects = mine.filter((p) => p.status === 'review');
+  const openQuestions = getUnansweredQuestions(mine);
+  const actionCount = reviewProjects.length + openQuestions.length;
+
+  const approveReview = async (p: Project) => {
+    await save('projects', { ...p, status: 'abgeschlossen' });
+    notify(`„${p.title}“ bestätigt & abgeschlossen.`);
+  };
+
+  const sendQuickReply = async (p: Project) => {
+    const text = (replyDrafts[p.id] ?? '').trim();
+    if (!text) return;
+    const reply: ProjectComment = {
+      id: uid(),
+      author_id: actor.id,
+      author_name: nameOf(actor),
+      author_role: 'arzt',
+      kind: 'comment',
+      text,
+      created_at: new Date().toISOString(),
+    };
+    await save('projects', { ...p, comments: [...(p.comments ?? []), reply] });
+    setReplyDrafts((prev) => ({ ...prev, [p.id]: '' }));
+    notify('Antwort gesendet.');
+  };
 
   return (
     <>
@@ -110,11 +136,100 @@ function ArztDashboard() {
           icon={<AlertTriangle size={16} />}
         />
       </div>
+
+      {/* Handlungsbedarf-Box (Offene Reviews & SHK-Rückfragen) */}
+      {actionCount === 0 ? (
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-semibold text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+          <CheckCircle2 size={15} className="shrink-0" />
+          <span>Kein akuter Handlungsbedarf – keine offenen Reviews oder unbeantworteten SHK-Rückfragen.</span>
+        </div>
+      ) : (
+        <div className="card mb-6 border-amber-200 bg-amber-50/30 p-4 dark:border-amber-800/60 dark:bg-amber-950/20">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100">
+              <Inbox size={16} className="text-amber-600 dark:text-amber-400" />
+              <span>Handlungsbedarf</span>
+            </h2>
+            <span className="badge bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">{actionCount} offen</span>
+          </div>
+
+          <div className="space-y-3">
+            {reviewProjects.map((p) => (
+              <div key={`rev-${p.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-200/80 bg-white p-3 text-sm dark:border-purple-800/50 dark:bg-slate-900">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">Review ausstehend</span>
+                    <b className="text-slate-900 dark:text-slate-100">{p.title}</b>
+                  </div>
+                  {p.milestone_target > 0 && (
+                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Stand: {p.milestone_current} / {p.milestone_target} {p.milestone_unit}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setOpenModal({ id: p.id, tab: 'overview' })} className="btn btn-ghost btn-sm">
+                    Prüfen
+                  </button>
+                  <button type="button" onClick={() => approveReview(p)} className="btn btn-primary btn-sm">
+                    <CheckCircle2 size={13} /> Bestätigen &amp; Abschließen
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {openQuestions.map(({ project: p, comment: c }) => (
+              <div key={`q-${c.id}`} className="space-y-2.5 rounded-xl border border-amber-200/80 bg-white p-3 text-sm dark:border-amber-800/50 dark:bg-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                      <HelpCircle size={11} /> Rückfrage
+                    </span>
+                    <b className="text-slate-900 dark:text-slate-100">{p.title}</b>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">von {c.author_name} · {fmtDate(c.created_at.slice(0, 10))}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOpenModal({ id: p.id, tab: 'comments' })}
+                    className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-400"
+                  >
+                    Kommentare öffnen
+                  </button>
+                </div>
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:bg-slate-800/70 dark:text-slate-200">{c.text}</p>
+                <div className="flex gap-2">
+                  <input
+                    className="input !py-1.5 text-xs"
+                    placeholder="Direkt antworten…"
+                    value={replyDrafts[p.id] ?? ''}
+                    onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void sendQuickReply(p);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={!(replyDrafts[p.id] ?? '').trim()}
+                    onClick={() => sendQuickReply(p)}
+                    className="btn btn-primary btn-sm shrink-0"
+                  >
+                    <Send size={13} /> Antworten
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <h2 className="mb-3 font-bold text-slate-900 dark:text-slate-100">Meine Projekte & Fortschritt</h2>
       {mine.length === 0 ? <Empty text="Du hast noch keine Projekte angelegt." /> : (
         <div className="mb-6 grid gap-3">
           {mine.map((p) => (
-            <div key={p.id} className="card cursor-pointer p-4 transition hover:shadow-md" onClick={() => setOpen(p.id)}>
+            <div key={p.id} className="card cursor-pointer p-4 transition hover:shadow-md" onClick={() => setOpenModal({ id: p.id, tab: 'overview' })}>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <b className="text-slate-900 dark:text-slate-100">{p.title}</b>
@@ -166,7 +281,7 @@ function ArztDashboard() {
             return (
               <div
                 key={p.id}
-                onClick={() => setOpen(p.id)}
+                onClick={() => setOpenModal({ id: p.id, tab: 'overview' })}
                 className="card flex cursor-pointer flex-wrap items-center justify-between gap-3 p-3.5 text-sm transition hover:shadow-md"
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -190,7 +305,7 @@ function ArztDashboard() {
           })}
         </div>
       )}
-      {open && <ProjectDetail projectId={open} onClose={() => setOpen(null)} />}
+      {openModal && <ProjectDetail projectId={openModal.id} initialTab={openModal.tab} onClose={() => setOpenModal(null)} />}
       {creating && <ProjectForm onClose={() => setCreating(false)} />}
     </>
   );

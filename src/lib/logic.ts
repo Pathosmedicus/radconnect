@@ -1,4 +1,4 @@
-import { STATUS_LABEL, type Absence, type Assignment, type DB, type Profile, type Project } from '../types';
+import { STATUS_LABEL, type Absence, type Assignment, type DB, type Profile, type Project, type ProjectComment } from '../types';
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -161,6 +161,29 @@ export function projectDeadlineStatus(p: Project) {
     (milestone.state === 'risk' || milestone.state === 'late');
   const isCritical = overdue || dueSoon || behindSchedule;
   return { daysLeft, overdue, dueSoon, behindSchedule, isCritical, milestone };
+}
+
+export function getUnansweredQuestions(projects: Project[]): { project: Project; comment: ProjectComment }[] {
+  const result: { project: Project; comment: ProjectComment }[] = [];
+  for (const project of projects) {
+    if (project.status === 'abgelehnt' || project.status === 'abgeschlossen') continue;
+    const comments = project.comments ?? [];
+    let lastQIdx = -1;
+    for (let i = comments.length - 1; i >= 0; i--) {
+      if (comments[i].kind === 'question' && comments[i].author_role === 'shk') {
+        lastQIdx = i;
+        break;
+      }
+    }
+    if (lastQIdx < 0) continue;
+    const hasReplyAfter = comments
+      .slice(lastQIdx + 1)
+      .some((c) => c.author_role === 'arzt' || c.author_role === 'admin');
+    if (!hasReplyAfter) {
+      result.push({ project, comment: comments[lastQIdx] });
+    }
+  }
+  return result;
 }
 
 // ---- CSV & Bericht-Export ----------------------------------------------------------

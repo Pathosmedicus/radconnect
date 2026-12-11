@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   BookOpen, Calendar, CheckCircle2, Clock, Download, ExternalLink, Flag, HelpCircle, MessageSquare, Minus, Pencil, Phone, Plus, Printer, RotateCcw, Send, Sparkles, Trash2, UserCheck, UserPlus, XCircle,
 } from 'lucide-react';
+import { ShkPrivateNotes } from '../components/ShkPrivateNotes';
 import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
 import {
@@ -586,12 +588,15 @@ function MatchPanel({ project }: { project: Project }) {
 // ---------------------------------------------------------------------------
 // Detail
 // ---------------------------------------------------------------------------
-export function ProjectDetail({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+export function ProjectDetail({ projectId, initialTab, onClose }: { projectId: string; initialTab?: 'overview' | 'comments'; onClose: () => void }) {
   const { db, save, remove, notify } = useApp();
   const { actor, viewRole } = useView();
   const [openSop, setOpenSop] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [detailTab, setDetailTab] = useState<'overview' | 'comments'>('overview');
+  const [detailTab, setDetailTab] = useState<'overview' | 'comments'>(initialTab ?? 'overview');
+  useEffect(() => {
+    setDetailTab(initialTab ?? 'overview');
+  }, [projectId, initialTab]);
   const project = db.projects.find((p) => p.id === projectId);
   if (!project) return null;
 
@@ -759,6 +764,7 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
             )}
 
             {viewRole === 'shk' && mine?.status === 'aktiv' && <AssignmentControls a={mine} project={project} />}
+            {viewRole === 'shk' && mine?.status === 'aktiv' && <ShkPrivateNotes actorId={actor.id} projectId={project.id} />}
 
             {sops.length > 0 && canSeeSop && (
               <div>
@@ -899,20 +905,41 @@ export function ProjectDetail({ projectId, onClose }: { projectId: string; onClo
 export default function ProjectsPage() {
   const { db } = useApp();
   const { actor, viewRole } = useView();
-  const [open, setOpen] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [openModal, setOpenModal] = useState<{ id: string; tab?: 'overview' | 'comments' } | null>(null);
   const [editProject, setEditProject] = useState<Project | null>(null);
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<'mine' | 'market'>('mine');
+  const [onlyLearning, setOnlyLearning] = useState(false);
   const [filter, setFilter] = useState<ProjectStatus | 'alle'>('alle');
   const [q, setQ] = useState('');
 
+  useEffect(() => {
+    const paramOpen = searchParams.get('open');
+    const paramTab = searchParams.get('tab');
+    if (paramOpen) {
+      setOpenModal({ id: paramOpen, tab: paramTab === 'comments' ? 'comments' : 'overview' });
+    }
+  }, [searchParams]);
+
+  const closeDetail = () => {
+    setOpenModal(null);
+    if (searchParams.has('open') || searchParams.has('tab')) {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
   const match = (p: Project) => !q || (p.title + p.skills.join(' ')).toLowerCase().includes(q.toLowerCase());
+  const learningSet = new Set((actor.learning_skills ?? []).filter((s) => !actor.skills.includes(s)));
   let list: Project[] = [];
   if (viewRole === 'shk') {
     const mineIds = db.assignments.filter((a) => a.shk_id === actor.id && a.status !== 'abgelehnt').map((a) => a.project_id);
     list = tab === 'mine'
       ? db.projects.filter((p) => mineIds.includes(p.id))
       : db.projects.filter((p) => p.status === 'offen' && !mineIds.includes(p.id));
+    if (tab === 'market' && onlyLearning) {
+      list = list.filter((p) => p.skills.some((s) => learningSet.has(s)));
+    }
   } else if (viewRole === 'arzt') list = db.projects.filter((p) => p.owner_id === actor.id);
   else list = db.projects;
   list = list.filter((p) => (filter === 'alle' || p.status === filter) && match(p))
@@ -933,6 +960,15 @@ export default function ProjectsPage() {
             ))}
           </div>
         )}
+        {viewRole === 'shk' && tab === 'market' && (
+          <button
+            type="button"
+            onClick={() => setOnlyLearning((v) => !v)}
+            className={`btn btn-sm ${onlyLearning ? 'btn-primary' : 'btn-ghost'}`}
+          >
+            <Sparkles size={14} /> Nur Lernchancen
+          </button>
+        )}
         {viewRole !== 'shk' && (
           <select className="input !w-auto" value={filter} onChange={(e) => setFilter(e.target.value as ProjectStatus | 'alle')} aria-label="Statusfilter">
             <option value="alle">Alle Status</option>
@@ -942,22 +978,37 @@ export default function ProjectsPage() {
         <input className="input !w-full sm:!w-72" placeholder="Suchen (Titel, Skill)…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {list.length === 0 ? (
-        <Empty text={viewRole === 'shk' && tab === 'market' ? 'Aktuell keine offenen Projekte.' : 'Keine Projekte gefunden.'} />
+        <Empty text={viewRole === 'shk' && tab === 'market' ? (onlyLearning ? 'Keine offenen Projekte passend zu deinen Wunsch-Skills.' : 'Aktuell keine offenen Projekte.') : 'Keine Projekte gefunden.'} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {list.map((p) => (
-            <ProjectCard
-              key={p.id}
-              project={p}
-              onOpen={() => setOpen(p.id)}
-              onEdit={() => setEditProject(p)}
-              extra={viewRole === 'shk' && db.assignments.find((a) => a.project_id === p.id && a.shk_id === actor.id)?.status === 'beworben'
-                ? <span className="badge bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Bewerbung läuft</span> : undefined}
-            />
-          ))}
+          {list.map((p) => {
+            const applied = viewRole === 'shk' && db.assignments.find((a) => a.project_id === p.id && a.shk_id === actor.id)?.status === 'beworben';
+            const learnHits = viewRole === 'shk' && tab === 'market' ? p.skills.filter((s) => learningSet.has(s)) : [];
+            const skillHits = viewRole === 'shk' && tab === 'market' ? p.skills.filter((s) => actor.skills.includes(s)) : [];
+            const extra = applied ? (
+              <span className="badge bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Bewerbung läuft</span>
+            ) : learnHits.length > 0 ? (
+              <span className="badge bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">
+                <Sparkles size={11} /> Lernchance: {learnHits.join(', ')}
+              </span>
+            ) : skillHits.length > 0 ? (
+              <span className="badge bg-brand-100 text-brand-800 dark:bg-brand-950/60 dark:text-brand-300">
+                Passt zu deinen Skills ({skillHits.length}/{p.skills.length})
+              </span>
+            ) : undefined;
+            return (
+              <ProjectCard
+                key={p.id}
+                project={p}
+                onOpen={() => setOpenModal({ id: p.id, tab: 'overview' })}
+                onEdit={() => setEditProject(p)}
+                extra={extra}
+              />
+            );
+          })}
         </div>
       )}
-      {open && <ProjectDetail projectId={open} onClose={() => setOpen(null)} />}
+      {openModal && <ProjectDetail projectId={openModal.id} initialTab={openModal.tab} onClose={closeDetail} />}
       {editProject && <ProjectForm initial={editProject} onClose={() => setEditProject(null)} />}
       {creating && <ProjectForm onClose={() => setCreating(false)} />}
     </>

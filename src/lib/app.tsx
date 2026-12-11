@@ -45,6 +45,7 @@ function demoLoad(): DB {
           phone: sp?.phone ?? '',
           availability_note: sp?.availability_note ?? '',
           research_focus: sp?.research_focus ?? '',
+          learning_skills: sp?.learning_skills ?? [],
           ...p,
         };
       });
@@ -227,6 +228,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       q = supabase!.from('profiles').update({
         email: p.email,
         skills: p.skills,
+        learning_skills: p.learning_skills ?? [],
         contract_hours: p.contract_hours,
         full_name: p.full_name,
         role: p.role,

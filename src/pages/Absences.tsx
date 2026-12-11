@@ -144,6 +144,18 @@ export function Profile() {
               <span className="label">Meine Skills</span>
               <TagInput value={actor.skills} suggestions={SKILLS} onChange={(skills) => save('profiles', { ...actor, skills })} />
             </div>
+            <div>
+              <span className="label">Skills, die ich lernen möchte (Wunsch-Skills)</span>
+              <TagInput
+                value={actor.learning_skills ?? []}
+                suggestions={SKILLS.filter((s) => !actor.skills.includes(s))}
+                onChange={(learning_skills) => save('profiles', { ...actor, learning_skills })}
+                placeholder="Wunsch-Skill eingeben + Enter"
+              />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Passende Marktplatz-Projekte werden dir automatisch als „Lernchance“ markiert (nur für dich sichtbar).
+              </p>
+            </div>
           </>
         )}
         <button className="btn btn-primary">Speichern</button>
