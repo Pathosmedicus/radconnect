@@ -21,7 +21,7 @@ function AuthedRoutes() {
         <Route index element={<Dashboard />} />
         <Route path="projekte" element={<Projects />} />
         <Route path="wiki" element={<Wiki />} />
-        <Route path="kapazitaet" element={viewRole === 'shk' ? <Navigate to="/" /> : <Capacity />} />
+        <Route path="kapazitaet" element={viewRole === 'admin' ? <Capacity /> : <Navigate to="/" />} />
         <Route path="freigaben" element={viewRole === 'admin' ? <Approvals /> : <Navigate to="/" />} />
         <Route path="abwesenheiten" element={viewRole === 'shk' ? <Absences /> : <Navigate to="/" />} />
         <Route path="profil" element={viewRole === 'shk' ? <Profile /> : <Navigate to="/" />} />

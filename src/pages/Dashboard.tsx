@@ -5,9 +5,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { useView } from '../lib/view';
-import { ampel, daysBetween, exportHoursCsv, fmtDate, milestoneInfo, nameOf, todayIso } from '../lib/logic';
+import { daysBetween, exportHoursCsv, fmtDate, milestoneInfo, nameOf, todayIso } from '../lib/logic';
 import { ABSENCE_LABEL, type Project, type ProjectStatus } from '../types';
-import { AmpelDot, Empty, MilestoneBar, PageHeader, ProgressBar, SkillTag, Stat } from '../components/ui';
+import { Empty, MilestoneBar, PageHeader, ProgressBar, SkillTag, Stat } from '../components/ui';
 import { PriorityBadge, ProjectCard, ProjectDetail, ProjectForm, StatusBadge } from './Projects';
 
 function ShkDashboard() {
@@ -69,8 +69,6 @@ function ArztDashboard() {
   const [creating, setCreating] = useState(false);
   const mine = db.projects.filter((p) => p.owner_id === actor.id);
   const running = mine.filter((p) => p.status === 'aktiv' || p.status === 'review');
-  const shks = db.profiles.filter((p) => p.role === 'shk').sort((a, b) => b.free_hours - a.free_hours);
-  const totalFree = shks.reduce((s, p) => s + p.free_hours, 0);
 
   return (
     <>
@@ -79,10 +77,9 @@ function ArztDashboard() {
         subtitle="Fortschritt deiner Projekte in Echtzeit · Klicke auf ein Projekt zum Öffnen & Bearbeiten"
         actions={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Neues Projekt</button>}
       />
-      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+      <div className="mb-5 grid gap-4 sm:grid-cols-2">
         <Stat label="Laufende Projekte" value={running.length} icon={<FolderCheck size={16} />} />
         <Stat label="Zur Freigabe / offen" value={mine.filter((p) => p.status === 'beantragt' || p.status === 'offen').length} icon={<Inbox size={16} />} />
-        <Stat label="Freie SHK-Kapazität" value={`${totalFree} Std.`} hint="im Team pro Monat" icon={<Users size={16} />} />
       </div>
       <h2 className="mb-3 font-bold text-slate-900 dark:text-slate-100">Meine Projekte & Fortschritt</h2>
       {mine.length === 0 ? <Empty text="Du hast noch keine Projekte angelegt." /> : (
@@ -114,14 +111,6 @@ function ArztDashboard() {
           ))}
         </div>
       )}
-      <h2 className="mb-3 font-bold text-slate-900 dark:text-slate-100">Verfügbarkeit SHK-Team</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {shks.slice(0, 6).map((s) => { const a = ampel(db, s); return (
-          <div key={s.id} className="card flex items-center justify-between p-3 text-sm">
-            <div><b>{nameOf(s)}</b><div className="text-xs text-slate-500 dark:text-slate-400">Freie Kapazität: {s.free_hours} Std./Monat</div></div>
-            <AmpelDot level={a.level} label={a.label} showLabel={false} />
-          </div>); })}
-      </div>
       {open && <ProjectDetail projectId={open} onClose={() => setOpen(null)} />}
       {creating && <ProjectForm onClose={() => setCreating(false)} />}
     </>
